@@ -53,6 +53,18 @@ export async function createLoan(data: {
   return res.json();
 }
 
+export async function requestLoanQuote(data: {
+  amount: number;
+  termMonths: number;
+  annualRatePercent: string;
+  frequency: "once" | "monthly" | "weekly" | "daily";
+  startDate: string;
+  firstPaymentDate?: string;
+}) {
+  const res = await apiRequest("POST", "/api/loan-quotes", data);
+  return res.json();
+}
+
 export async function getLoans() {
   const res = await fetch("/api/loans", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch loans");

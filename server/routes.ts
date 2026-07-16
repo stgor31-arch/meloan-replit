@@ -14,6 +14,7 @@ import { documentRepository } from "./repositories/document-repository";
 import { registerProfileRoutes } from "./routes/profile";
 import { registerAccountRoutes } from "./routes/account";
 import { accountRepository } from "./repositories/account-repository";
+import { registerLoanQuoteRoutes } from "./routes/loan-quotes";
 
 const createLoanBodySchema = z.object({
   lenderProfileId: z.string().min(1),
@@ -99,6 +100,7 @@ export async function registerRoutes(
     requireAuth: isAuthenticated,
     getUserId,
   });
+  registerLoanQuoteRoutes(app);
 
   startPaymentReminders();
 
