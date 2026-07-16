@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { LOAN_STATUSES } from "./loan-status";
@@ -8,6 +8,8 @@ export const loanStatusEnum = pgEnum("loan_status", LOAN_STATUSES);
 export const paymentFrequencyEnum = pgEnum("payment_frequency", ["once", "monthly", "weekly", "daily"]);
 export const scheduleStatusEnum = pgEnum("schedule_status", ["upcoming", "paid", "overdue"]);
 export const paymentRequestStatusEnum = pgEnum("payment_request_status", ["pending", "confirmed", "rejected"]);
+export const documentVersionStatusEnum = pgEnum("document_version_status", ["draft", "published", "retired"]);
+export const consentSubjectTypeEnum = pgEnum("consent_subject_type", ["user", "borrower"]);
 
 export const lenderProfiles = pgTable("lender_profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -62,6 +64,28 @@ export const paymentRequests = pgTable("payment_requests", {
   timestamp: text("timestamp").notNull(),
 });
 
+export const documentVersions = pgTable("document_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  type: varchar("type").notNull(),
+  version: varchar("version").notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  contentHash: varchar("content_hash").notNull(),
+  status: documentVersionStatusEnum("status").notNull().default("draft"),
+  publishedAt: timestamp("published_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const consentRecords = pgTable("consent_records", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  subjectType: consentSubjectTypeEnum("subject_type").notNull(),
+  subjectId: varchar("subject_id").notNull(),
+  loanId: varchar("loan_id").references(() => loans.id),
+  documentVersionId: varchar("document_version_id").notNull().references(() => documentVersions.id),
+  contextJson: jsonb("context_json").notNull().default({}),
+  acceptedAt: timestamp("accepted_at").notNull().defaultNow(),
+});
+
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
 export type InsertLenderProfile = z.infer<typeof insertLenderProfileSchema>;
 export type LenderProfile = typeof lenderProfiles.$inferSelect;
@@ -80,6 +104,8 @@ export type ScheduleItem = typeof scheduleItems.$inferSelect;
 export const insertPaymentRequestSchema = createInsertSchema(paymentRequests).omit({ id: true, status: true });
 export type InsertPaymentRequest = z.infer<typeof insertPaymentRequestSchema>;
 export type PaymentRequest = typeof paymentRequests.$inferSelect;
+export type DocumentVersion = typeof documentVersions.$inferSelect;
+export type ConsentRecord = typeof consentRecords.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 

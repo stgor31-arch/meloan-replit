@@ -14,6 +14,14 @@ import BorrowerInvite from "@/pages/borrower/invite";
 import BorrowerDashboard from "@/pages/borrower/dashboard";
 import LoginPage from "@/pages/login";
 import SupportPage from "@/pages/support";
+import TermsPage from "@/pages/legal/terms";
+import PrivacyPage from "@/pages/legal/privacy";
+import PersonalDataConsentPage from "@/pages/legal/personal-data-consent";
+import ElectronicInteractionPage from "@/pages/legal/electronic-interaction";
+import DataRetentionPage from "@/pages/legal/data-retention";
+import CookiesPage from "@/pages/legal/cookies";
+import SupportPolicyPage from "@/pages/legal/support-policy";
+import ServiceRolePage from "@/pages/legal/service-role";
 import { AnimatePresence } from "framer-motion";
 
 function Router() {
@@ -36,6 +44,14 @@ function Router() {
         <Route path="/invite/:id" component={BorrowerInvite} />
         <Route path="/borrower/dashboard" component={BorrowerDashboard} />
         <Route path="/support" component={SupportPage} />
+        <Route path="/legal/terms" component={TermsPage} />
+        <Route path="/legal/privacy" component={PrivacyPage} />
+        <Route path="/legal/personal-data-consent" component={PersonalDataConsentPage} />
+        <Route path="/legal/electronic-interaction" component={ElectronicInteractionPage} />
+        <Route path="/legal/data-retention" component={DataRetentionPage} />
+        <Route path="/legal/cookies" component={CookiesPage} />
+        <Route path="/legal/support-policy" component={SupportPolicyPage} />
+        <Route path="/legal/service-role" component={ServiceRolePage} />
         
         <Route component={NotFound} />
       </Switch>

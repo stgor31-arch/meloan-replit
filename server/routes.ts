@@ -9,6 +9,8 @@ import { eq } from "drizzle-orm";
 import { notifyLenderPaymentRequest, notifyBorrowerPaymentConfirmed, startPaymentReminders } from "./pushNotifications";
 import { verifyTelegramAuth, checkAuthDate, upsertTelegramUser } from "./telegramAuth";
 import { registerOAuthProviderRoutes, loginWithRegeneratedSession } from "./oauthProviders";
+import { registerDocumentRoutes } from "./routes/documents";
+import { documentRepository } from "./repositories/document-repository";
 
 const createLoanBodySchema = z.object({
   lenderProfileId: z.string().min(1),
@@ -75,6 +77,10 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   registerOAuthProviderRoutes(app);
+  registerDocumentRoutes(app, {
+    repository: documentRepository,
+    requireAuth: isAuthenticated,
+  });
 
   startPaymentReminders();
 
