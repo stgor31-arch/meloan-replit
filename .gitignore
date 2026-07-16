@@ -1,6 +1,9 @@
 node_modules
 .pnpm-store/
 .worktrees/
+coverage/
+playwright-report/
+test-results/
 dist
 .DS_Store
 server/public
