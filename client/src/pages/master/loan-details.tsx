@@ -13,6 +13,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { getLoan, getPaymentRequests, confirmPayment, rateLoan } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { getLoanStatusPresentation } from "@/lib/loan-status";
 
 type OverpaymentStrategy = "reduce_term" | "reduce_payment";
 
@@ -159,6 +160,7 @@ export default function MasterLoanDetails() {
 
   const relevantRequests = allRequests.filter((r: any) => r.status === "pending");
   const nextScheduledItem = loan.schedule?.find((s: any) => s.status === "upcoming");
+  const statusPresentation = getLoanStatusPresentation(loan.status);
   const inviteLink = `${window.location.origin}/invite/${loan.id}`;
   const shareText = `Приглашение в Meloan: заём на ${loan.amount.toLocaleString()} ₽. Перейдите по ссылке для подтверждения:`;
 
@@ -287,7 +289,7 @@ export default function MasterLoanDetails() {
                 {new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(loan.remainingAmount || 0)}
              </h2>
              <Badge className={cn("mt-4 border-none text-white backdrop-blur-sm", loan.status === "closed" ? "bg-green-500/50" : "bg-white/20")}>
-                {loan.status === "closed" ? "ЗАВЕРШЕН" : loan.status.toUpperCase()}
+                {statusPresentation.label}
              </Badge>
           </div>
           <CardContent className="p-6 space-y-4">

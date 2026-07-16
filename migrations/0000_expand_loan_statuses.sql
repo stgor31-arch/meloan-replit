@@ -1,0 +1,9 @@
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'invitation_sent';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'invitation_viewed';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'awaiting_borrower_confirmation';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'terms_confirmed';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'awaiting_disbursement';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'awaiting_receipt_confirmation';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'overdue';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'rejected';
+ALTER TYPE "loan_status" ADD VALUE IF NOT EXISTS 'change_requested';

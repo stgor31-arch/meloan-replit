@@ -2,8 +2,9 @@ import { sql } from "drizzle-orm";
 import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { LOAN_STATUSES } from "./loan-status";
 
-export const loanStatusEnum = pgEnum("loan_status", ["draft", "pending", "active", "closed", "cancelled"]);
+export const loanStatusEnum = pgEnum("loan_status", LOAN_STATUSES);
 export const paymentFrequencyEnum = pgEnum("payment_frequency", ["once", "monthly", "weekly", "daily"]);
 export const scheduleStatusEnum = pgEnum("schedule_status", ["upcoming", "paid", "overdue"]);
 export const paymentRequestStatusEnum = pgEnum("payment_request_status", ["pending", "confirmed", "rejected"]);

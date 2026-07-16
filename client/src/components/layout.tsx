@@ -1,4 +1,5 @@
 import { useStore, translations } from "@/lib/store";
+import { logout } from "@/lib/auth-session";
 import { Link, useLocation } from "wouter";
 import { ChevronLeft, LayoutDashboard, PlusCircle, User, LogOut, MessageSquare, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,13 +12,12 @@ interface MobileLayoutProps {
 }
 
 export function MobileLayout({ children, title, showBack }: MobileLayoutProps) {
-  const { currentUserType, setCurrentUser } = useStore();
+  const { currentUserType } = useStore();
   const [location, setLocation] = useLocation();
   const t = translations;
 
   const handleLogout = () => {
-    setCurrentUser(null);
-    setLocation("/");
+    void logout(setLocation);
   };
 
   const handleContactDev = () => {

@@ -14,21 +14,20 @@ import { queryClient } from "@/lib/queryClient";
 import { getLoan, createPaymentRequest, rateLoan, findLoansByPhone } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { subscribePush, isPushSupported, isPushGranted } from "@/lib/pushNotifications";
+import {
+  getLoanStatusPresentation,
+  type LoanStatusTone,
+} from "@/lib/loan-status";
 
 function LoanCard({ loan, onSelect }: { loan: any; onSelect: () => void }) {
-  const statusColors: Record<string, string> = {
-    pending: "bg-yellow-100 text-yellow-700",
-    active: "bg-blue-100 text-blue-700",
-    closed: "bg-green-100 text-green-700",
-    cancelled: "bg-gray-100 text-gray-500",
+  const statusColors: Record<LoanStatusTone, string> = {
+    neutral: "bg-gray-100 text-gray-600",
+    info: "bg-blue-100 text-blue-700",
+    success: "bg-green-100 text-green-700",
+    warning: "bg-yellow-100 text-yellow-700",
+    danger: "bg-red-100 text-red-700",
   };
-
-  const statusLabels: Record<string, string> = {
-    pending: "Ожидает",
-    active: "Активный",
-    closed: "Закрыт",
-    cancelled: "Отменен",
-  };
+  const statusPresentation = getLoanStatusPresentation(loan.status);
 
   const paidCount = (loan.schedule || []).filter((s: any) => s.status === "paid").length;
   const totalCount = (loan.schedule || []).length;
@@ -44,8 +43,8 @@ function LoanCard({ loan, onSelect }: { loan: any; onSelect: () => void }) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <p className="font-bold text-gray-900 truncate">{loan.amount.toLocaleString()} ₽</p>
-              <Badge className={cn("text-[10px] border-none", statusColors[loan.status] || "bg-gray-100")}>
-                {statusLabels[loan.status] || loan.status}
+              <Badge className={cn("text-[10px] border-none", statusColors[statusPresentation.tone])}>
+                {statusPresentation.label}
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -79,6 +78,7 @@ function LoanDetail({ loan, onBack }: { loan: any; onBack: () => void }) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [hoverRating, setHoverRating] = useState(0);
   const { currentBorrowerLoanId } = useStore();
+  const statusPresentation = getLoanStatusPresentation(loan.status);
 
   const paymentMutation = useMutation({
     mutationFn: (amount: number) => createPaymentRequest({
@@ -171,7 +171,7 @@ function LoanDetail({ loan, onBack }: { loan: any; onBack: () => void }) {
               </h2>
             </div>
             <Badge className={cn("border-none backdrop-blur-md", loan.status === "closed" ? "bg-green-500/50" : "bg-white/20 hover:bg-white/30 text-white")}>
-              {loan.status === "closed" ? "ЗАКРЫТ" : loan.status.toUpperCase()}
+              {statusPresentation.label}
             </Badge>
           </div>
 

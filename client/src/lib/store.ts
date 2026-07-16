@@ -11,6 +11,7 @@ interface AppState {
   setCurrentUser: (type: "master" | "borrower" | null) => void;
   setCurrentBorrowerLoanId: (id: string | null) => void;
   setBorrowerPhone: (phone: string | null) => void;
+  resetSession: () => void;
 }
 
 export const useStore = create<AppState>()(
@@ -25,6 +26,13 @@ export const useStore = create<AppState>()(
       setCurrentUser: (type) => set({ currentUserType: type }),
       setCurrentBorrowerLoanId: (id) => set({ currentBorrowerLoanId: id }),
       setBorrowerPhone: (phone) => set({ borrowerPhone: phone }),
+      resetSession: () =>
+        set({
+          lenderProfileId: null,
+          currentUserType: null,
+          currentBorrowerLoanId: null,
+          borrowerPhone: null,
+        }),
     }),
     {
       name: "meloan-storage-v9",

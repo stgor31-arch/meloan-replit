@@ -14,6 +14,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAuth } from "@/hooks/use-auth";
 import { subscribePush, isPushSupported, isPushGranted } from "@/lib/pushNotifications";
 import { Bell } from "lucide-react";
+import { logout } from "@/lib/auth-session";
+import { getLoanStatusPresentation } from "@/lib/loan-status";
 
 const ONBOARDING_KEY = "meloan-onboarding-done";
 
@@ -200,7 +202,7 @@ export default function MasterDashboard() {
               variant="ghost"
               size="icon"
               className="rounded-full"
-              onClick={() => { window.location.href = "/api/logout"; }}
+              onClick={() => void logout(setLocation)}
               data-testid="button-logout"
             >
               <LogOut className="w-4 h-4 text-muted-foreground" />
@@ -382,7 +384,7 @@ export default function MasterDashboard() {
                         </p>
                       )}
                       <p className="text-[10px] text-primary font-bold uppercase tracking-tighter bg-primary/5 px-2 py-0.5 rounded-full inline-block">
-                        {loan.status}
+                        {getLoanStatusPresentation(loan.status).label}
                       </p>
                     </div>
                   </div>

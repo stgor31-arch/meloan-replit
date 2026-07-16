@@ -7,6 +7,7 @@ import { useState, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
+import { logout } from "@/lib/auth-session";
 
 interface StoryScreen {
   title: string;
@@ -147,7 +148,7 @@ export default function Welcome() {
               variant="ghost"
               size="icon"
               className="rounded-full"
-              onClick={() => { window.location.href = "/api/logout"; }}
+              onClick={() => void logout(setLocation)}
               data-testid="button-logout"
             >
               <LogOut className="w-5 h-5 text-muted-foreground" />
