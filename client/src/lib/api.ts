@@ -31,6 +31,14 @@ export async function updateLenderProfile(id: string, data: any) {
   return res.json();
 }
 
+export async function saveProfileSection(
+  section: "basic" | "documents" | "payment",
+  data: Record<string, unknown>,
+) {
+  const res = await apiRequest("PATCH", `/api/my-profile/${section}`, data);
+  return res.json();
+}
+
 export async function createLoan(data: {
   lenderProfileId: string;
   borrowerName: string;

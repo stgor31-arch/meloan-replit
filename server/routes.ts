@@ -2,7 +2,7 @@ import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
-import { insertLenderProfileSchema, pushSubscriptions } from "@shared/schema";
+import { pushSubscriptions } from "@shared/schema";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -11,6 +11,9 @@ import { verifyTelegramAuth, checkAuthDate, upsertTelegramUser } from "./telegra
 import { registerOAuthProviderRoutes, loginWithRegeneratedSession } from "./oauthProviders";
 import { registerDocumentRoutes } from "./routes/documents";
 import { documentRepository } from "./repositories/document-repository";
+import { registerProfileRoutes } from "./routes/profile";
+import { registerAccountRoutes } from "./routes/account";
+import { accountRepository } from "./repositories/account-repository";
 
 const createLoanBodySchema = z.object({
   lenderProfileId: z.string().min(1),
@@ -80,6 +83,21 @@ export async function registerRoutes(
   registerDocumentRoutes(app, {
     repository: documentRepository,
     requireAuth: isAuthenticated,
+  });
+  registerProfileRoutes(app, {
+    repository: {
+      findByUserId: (userId) => storage.getLenderProfileByUserId(userId),
+      findById: (id) => storage.getLenderProfile(id),
+      create: (input) => storage.createLenderProfile(input as any),
+      update: (id, patch) => storage.updateLenderProfile(id, patch as any),
+    },
+    requireAuth: isAuthenticated,
+    getUserId,
+  });
+  registerAccountRoutes(app, {
+    repository: accountRepository,
+    requireAuth: isAuthenticated,
+    getUserId,
   });
 
   startPaymentReminders();
@@ -210,54 +228,6 @@ export async function registerRoutes(
         }
       }
       res.json({ success: true });
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
-    }
-  });
-
-  app.get("/api/my-profile", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = getUserId(req);
-      const profile = await storage.getLenderProfileByUserId(userId);
-      if (!profile) return res.json(null);
-      res.json(profile);
-    } catch (e: any) {
-      res.status(500).json({ message: e.message });
-    }
-  });
-
-  app.post("/api/lender-profile", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = getUserId(req);
-      const existing = await storage.getLenderProfileByUserId(userId);
-      if (existing) {
-        return res.status(400).json({ message: "Profile already exists" });
-      }
-      const parsed = insertLenderProfileSchema.parse(req.body);
-      const profile = await storage.createLenderProfile({ ...parsed, userId });
-      res.json(profile);
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
-    }
-  });
-
-  app.get("/api/lender-profile/:id", async (req, res) => {
-    const profile = await storage.getLenderProfile(req.params.id);
-    if (!profile) return res.status(404).json({ message: "Not found" });
-    res.json(profile);
-  });
-
-  app.put("/api/lender-profile/:id", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = getUserId(req);
-      const profile = await storage.getLenderProfile(req.params.id);
-      if (!profile || profile.userId !== userId) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
-      const parsed = insertLenderProfileSchema.partial().parse(req.body);
-      const updated = await storage.updateLenderProfile(req.params.id, parsed);
-      if (!updated) return res.status(404).json({ message: "Not found" });
-      res.json(updated);
     } catch (e: any) {
       res.status(400).json({ message: e.message });
     }

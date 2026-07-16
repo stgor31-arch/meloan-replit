@@ -15,10 +15,16 @@ export const lenderProfiles = pgTable("lender_profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull(),
   name: text("name").notNull(),
-  passport: text("passport").notNull(),
-  address: text("address").notNull(),
-  paymentInfo: text("payment_info").notNull(),
+  birthDate: text("birth_date"),
+  passport: text("passport"),
+  address: text("address"),
+  paymentInfo: text("payment_info"),
+  paymentMethod: varchar("payment_method"),
+  sbpPhone: text("sbp_phone"),
+  bankDetails: text("bank_details"),
+  paymentComment: text("payment_comment"),
   phone: text("phone").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 export const loans = pgTable("loans", {
@@ -86,6 +92,15 @@ export const consentRecords = pgTable("consent_records", {
   acceptedAt: timestamp("accepted_at").notNull().defaultNow(),
 });
 
+export const accountDeletionRequests = pgTable("account_deletion_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  reason: text("reason"),
+  status: varchar("status").notNull().default("pending"),
+  requestedAt: timestamp("requested_at").notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at"),
+});
+
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
 export type InsertLenderProfile = z.infer<typeof insertLenderProfileSchema>;
 export type LenderProfile = typeof lenderProfiles.$inferSelect;
@@ -106,6 +121,7 @@ export type InsertPaymentRequest = z.infer<typeof insertPaymentRequestSchema>;
 export type PaymentRequest = typeof paymentRequests.$inferSelect;
 export type DocumentVersion = typeof documentVersions.$inferSelect;
 export type ConsentRecord = typeof consentRecords.$inferSelect;
+export type AccountDeletionRequest = typeof accountDeletionRequests.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 
