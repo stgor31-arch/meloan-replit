@@ -13,6 +13,7 @@ import BorrowerLogin from "@/pages/borrower/login";
 import BorrowerInvite from "@/pages/borrower/invite";
 import BorrowerDashboard from "@/pages/borrower/dashboard";
 import LoginPage from "@/pages/login";
+import SupportPage from "@/pages/support";
 import { AnimatePresence } from "framer-motion";
 
 function Router() {
@@ -34,6 +35,7 @@ function Router() {
         <Route path="/borrower/login" component={BorrowerLogin} />
         <Route path="/invite/:id" component={BorrowerInvite} />
         <Route path="/borrower/dashboard" component={BorrowerDashboard} />
+        <Route path="/support" component={SupportPage} />
         
         <Route component={NotFound} />
       </Switch>
