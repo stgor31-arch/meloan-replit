@@ -10,6 +10,7 @@ describe("loan state machine", () => {
     ["terms_confirmed", "awaiting_disbursement"],
     ["awaiting_disbursement", "awaiting_receipt_confirmation"],
     ["awaiting_receipt_confirmation", "active"],
+    ["pending", "active"],
     ["active", "overdue"],
     ["overdue", "active"],
     ["active", "closed"],

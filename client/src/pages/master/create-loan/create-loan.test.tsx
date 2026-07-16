@@ -39,6 +39,7 @@ describe("CreateLoanWizard", () => {
         lenderProfileId="profile-1"
         requestQuote={requestQuote}
         createLoan={createLoan}
+        createInvitation={vi.fn()}
       />,
     );
 

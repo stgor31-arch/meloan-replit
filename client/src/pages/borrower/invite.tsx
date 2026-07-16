@@ -14,13 +14,17 @@ import { FileText, Loader2, ChevronDown, Download } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { getLoan, acceptLoan, getLenderProfile } from "@/lib/api";
+import {
+  acceptLoan,
+  getInvitation,
+  markInvitationViewed,
+} from "@/lib/api";
 import { generateReceiptText, downloadReceiptAsHTML } from "@/lib/receiptGenerator";
 
 export default function BorrowerInvite() {
-  const [, params] = useRoute("/invite/:id");
-  const { setCurrentBorrowerLoanId, setBorrowerPhone } = useStore();
-  const loanId = params?.id;
+  const [, params] = useRoute("/invite/:token");
+  const { setCurrentBorrowerLoanId } = useStore();
+  const token = params?.token;
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const t = translations;
@@ -30,17 +34,14 @@ export default function BorrowerInvite() {
   const [signedReceipt, setSignedReceipt] = useState(false);
   const [receiptExpanded, setReceiptExpanded] = useState(false);
 
-  const { data: loan, isLoading } = useQuery({
-    queryKey: ["/api/loans", loanId],
-    queryFn: () => getLoan(loanId!),
-    enabled: !!loanId,
+  const { data: invitation, isLoading } = useQuery({
+    queryKey: ["/api/invitations", token],
+    queryFn: () => getInvitation(token!),
+    enabled: !!token,
   });
+  const loan = invitation?.loan;
 
-  const { data: lenderProfile } = useQuery({
-    queryKey: ["/api/lender-profile", loan?.lenderProfileId],
-    queryFn: () => loan?.lenderProfileId ? getLenderProfile(loan.lenderProfileId) : null,
-    enabled: !!loan?.lenderProfileId,
-  });
+  const lenderProfile = loan?.lenderProfile;
 
   const form = useForm({
     defaultValues: {
@@ -58,14 +59,17 @@ export default function BorrowerInvite() {
     }
   }, [loan]);
 
+  useEffect(() => {
+    if (token && invitation) {
+      void markInvitationViewed(token);
+    }
+  }, [token, invitation]);
+
   const acceptMutation = useMutation({
-    mutationFn: (data: { borrowerPassport: string; borrowerAddress: string }) => acceptLoan(loanId!, data),
+    mutationFn: (data: { borrowerPassport: string; borrowerAddress: string }) => acceptLoan(loan.id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/loans"] });
-      setCurrentBorrowerLoanId(loanId!);
-      if (loan?.borrowerContact) {
-        setBorrowerPhone(loan.borrowerContact);
-      }
+      setCurrentBorrowerLoanId(loan.id);
       toast({ title: "Заём принят!", description: "Средства скоро поступят." });
       setLocation("/borrower/dashboard");
     },
@@ -90,7 +94,7 @@ export default function BorrowerInvite() {
         <div className="flex flex-col items-center justify-center h-[50vh] text-center p-6 space-y-4">
           <h3 className="text-lg font-semibold">Заём не найден</h3>
           <p className="text-muted-foreground text-sm">
-            Заём с ID "{loanId}" не найден.
+            Ссылка недействительна, истекла или была отозвана.
           </p>
           <Button onClick={() => setLocation("/")}>На главную</Button>
         </div>
@@ -120,7 +124,7 @@ export default function BorrowerInvite() {
     borrowerName: watchedValues.borrowerName || "",
     borrowerPassport: watchedValues.passport || "",
     borrowerAddress: watchedValues.address || "",
-    borrowerPhone: loan.borrowerContact || "",
+    borrowerPhone: "",
     amount: loan.amount,
     ratePercent: Number(loan.ratePercent),
     termMonths: loan.termMonths,

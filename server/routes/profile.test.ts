@@ -16,6 +16,25 @@ function createRepository(): ProfileRepository {
 }
 
 describe("profile routes", () => {
+  it("does not expose another lender's full profile by id", async () => {
+    const repository = createRepository();
+    vi.mocked(repository.findById).mockResolvedValue({
+      id: "profile-2",
+      userId: "user-2",
+      name: "Другой кредитор",
+      passport: "45 00 123456",
+    });
+    const { app } = createTestApp((testApp) => {
+      registerProfileRoutes(testApp, {
+        repository,
+        requireAuth: (_req, _res, next) => next(),
+        getUserId: () => "user-1",
+      });
+    });
+
+    await request(app).get("/api/lender-profile/profile-2").expect(403);
+  });
+
   it("creates the basic profile section without passport or payment details", async () => {
     const repository = createRepository();
     const { app } = createTestApp((testApp) => {

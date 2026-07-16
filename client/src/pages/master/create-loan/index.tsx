@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import {
   createLoan as createLoanRequest,
+  createLoanInvitation,
   getMyProfile,
   requestLoanQuote,
 } from "@/lib/api";
@@ -45,10 +46,16 @@ export function CreateLoanWizard({
   lenderProfileId,
   requestQuote,
   createLoan,
+  createInvitation,
 }: {
   lenderProfileId: string;
   requestQuote: (terms: LoanQuoteRequest) => Promise<LoanQuote>;
   createLoan: (data: CreateLoanCommand, idempotencyKey: string) => Promise<any>;
+  createInvitation: (loanId: string) => Promise<{
+    token: string;
+    shortCode: string;
+    expiresAt: string;
+  }>;
 }) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -70,7 +77,7 @@ export function CreateLoanWizard({
   const [quote, setQuote] = useState<LoanQuote | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [createdLoan, setCreatedLoan] = useState<any>(null);
+  const [createdInvitation, setCreatedInvitation] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const idempotencyKey = useRef(crypto.randomUUID());
 
@@ -126,8 +133,9 @@ export function CreateLoanWizard({
         },
         idempotencyKey.current,
       );
+      const invitation = await createInvitation(loan.id);
       clearLocalLoanDraft(lenderProfileId);
-      setCreatedLoan(loan);
+      setCreatedInvitation({ ...invitation, loanId: loan.id });
     } catch (error) {
       toast({
         title: "Не удалось создать займ",
@@ -139,8 +147,8 @@ export function CreateLoanWizard({
     }
   };
 
-  if (createdLoan) {
-    const inviteLink = `${window.location.origin}/invite/${createdLoan.id}`;
+  if (createdInvitation) {
+    const inviteLink = `${window.location.origin}/invite/${createdInvitation.token}`;
     const shareText = `Приглашение в Meloan: ${data.borrowerName}, проверьте условия займа.`;
     return (
       <section className="space-y-5 text-center">
@@ -175,6 +183,9 @@ export function CreateLoanWizard({
           {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
           {copied ? "Ссылка скопирована" : "Скопировать ссылку"}
         </Button>
+        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+          Резервный код: <strong>{createdInvitation.shortCode}</strong>
+        </p>
         <Button
           variant="ghost"
           className="min-h-11 w-full"
@@ -328,6 +339,7 @@ export default function MasterCreateLoanPage() {
         lenderProfileId={profile.id}
         requestQuote={requestLoanQuote}
         createLoan={createLoanRequest}
+        createInvitation={createLoanInvitation}
       />
     </MobileLayout>
   );

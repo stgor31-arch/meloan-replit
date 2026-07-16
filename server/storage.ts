@@ -6,7 +6,7 @@ import {
   lenderProfiles, loans, scheduleItems, paymentRequests,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, asc } from "drizzle-orm";
+import { eq, desc, asc, and } from "drizzle-orm";
 import { addDays, addWeeks, addMonths, format, parseISO, differenceInDays } from "date-fns";
 import {
   buildLoanQuote,
@@ -36,8 +36,13 @@ export interface IStorage {
   getLoansByLender(lenderProfileId: string): Promise<(Loan & { schedule: ScheduleItem[] })[]>;
   findLoanByPhone(phone: string): Promise<(Loan & { schedule: ScheduleItem[] }) | undefined>;
   updateLoanStatus(id: string, status: string, data?: Partial<Loan>): Promise<Loan | undefined>;
+  acceptPendingLoan(
+    id: string,
+    data: { borrowerPassport: string; borrowerAddress: string; signedAt: string },
+  ): Promise<Loan | undefined>;
 
   createPaymentRequest(data: InsertPaymentRequest): Promise<PaymentRequest>;
+  getPaymentRequest(id: string): Promise<PaymentRequest | undefined>;
   getPaymentRequestsByLoan(loanId: string): Promise<PaymentRequest[]>;
   confirmPayment(
     requestId: string,
@@ -260,12 +265,32 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
+  async acceptPendingLoan(
+    id: string,
+    data: { borrowerPassport: string; borrowerAddress: string; signedAt: string },
+  ): Promise<Loan | undefined> {
+    const [loan] = await db
+      .update(loans)
+      .set({ ...data, status: "active" })
+      .where(and(eq(loans.id, id), eq(loans.status, "pending")))
+      .returning();
+    return loan;
+  }
+
   async createPaymentRequest(data: InsertPaymentRequest): Promise<PaymentRequest> {
     const [result] = await db.insert(paymentRequests).values({
       ...data,
       status: "pending",
     }).returning();
     return result;
+  }
+
+  async getPaymentRequest(id: string): Promise<PaymentRequest | undefined> {
+    const [request] = await db
+      .select()
+      .from(paymentRequests)
+      .where(eq(paymentRequests.id, id));
+    return request;
   }
 
   async getPaymentRequestsByLoan(loanId: string): Promise<PaymentRequest[]> {

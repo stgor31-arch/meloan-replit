@@ -2,13 +2,14 @@ import { MobileLayout } from "@/components/layout";
 import { useStore, translations } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { PhoneInput } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useForm, Controller } from "react-hook-form";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
 import { Search, Loader2 } from "lucide-react";
 import { useState } from "react";
-import { findLoansByPhone } from "@/lib/api";
+import { lookupInvitationCode } from "@/lib/api";
 
 export default function BorrowerLogin() {
   const { setBorrowerPhone, setCurrentBorrowerLoanId } = useStore();
@@ -19,31 +20,18 @@ export default function BorrowerLogin() {
 
   const form = useForm({
     defaultValues: {
-      phone: "+7"
+      phone: "+7",
+      code: "",
     }
   });
 
-  const onSubmit = async (data: { phone: string }) => {
+  const onSubmit = async (data: { phone: string; code: string }) => {
     setIsSearching(true);
     try {
-      const loans = await findLoansByPhone(data.phone);
-      if (loans.length > 0) {
-        setBorrowerPhone(data.phone);
-        const pendingLoan = loans.find((l: any) => l.status === "pending");
-        if (loans.length === 1 && pendingLoan) {
-          setCurrentBorrowerLoanId(pendingLoan.id);
-          setLocation(`/invite/${pendingLoan.id}`);
-        } else {
-          setCurrentBorrowerLoanId(loans[0].id);
-          setLocation("/borrower/dashboard");
-        }
-      } else {
-        toast({
-          variant: "destructive",
-          title: t.no_loan_found,
-          description: "Заём не найден. Пожалуйста, убедитесь, что ввели тот же номер, который указал Кредитор."
-        });
-      }
+      const result = await lookupInvitationCode(data.phone, data.code);
+      setBorrowerPhone(data.phone);
+      setCurrentBorrowerLoanId(result.loan.id);
+      setLocation("/borrower/dashboard");
     } catch {
       toast({
         variant: "destructive",
@@ -60,7 +48,9 @@ export default function BorrowerLogin() {
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-8">
         <div className="text-center space-y-2">
           <h2 className="text-2xl font-display font-bold">{t.enter_phone}</h2>
-          <p className="text-muted-foreground text-sm">{t.borrower_login_subtitle}</p>
+          <p className="text-muted-foreground text-sm">
+            Введите телефон и резервный код из приглашения кредитора.
+          </p>
         </div>
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-6">
@@ -80,6 +70,20 @@ export default function BorrowerLogin() {
                   autoFocus
                 />
               )}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="code">Код приглашения</Label>
+            <Input
+              id="code"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="000000"
+              className="h-14 rounded-xl text-center text-2xl tracking-[0.4em]"
+              {...form.register("code", {
+                required: true,
+                pattern: /^\d{6}$/,
+              })}
             />
           </div>
 

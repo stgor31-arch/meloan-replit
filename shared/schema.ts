@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { LOAN_STATUSES } from "./loan-status";
@@ -120,6 +120,27 @@ export const idempotencyKeys = pgTable("idempotency_keys", {
   scopeKeyUnique: uniqueIndex("idempotency_keys_scope_key_unique").on(table.scope, table.key),
 }));
 
+export const loanInvitations = pgTable("loan_invitations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash").notNull(),
+  shortCodeHash: varchar("short_code_hash").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  revokedAt: timestamp("revoked_at"),
+  viewedAt: timestamp("viewed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  tokenHashUnique: uniqueIndex("loan_invitations_token_hash_unique").on(table.tokenHash),
+  shortCodeHashIndex: index("loan_invitations_short_code_hash_idx").on(table.shortCodeHash),
+  loanIdIndex: index("loan_invitations_loan_id_idx").on(table.loanId),
+}));
+
+export const rateLimitBuckets = pgTable("rate_limit_buckets", {
+  key: varchar("key").primaryKey(),
+  windowStart: timestamp("window_start").notNull(),
+  count: integer("count").notNull().default(0),
+});
+
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
 export type InsertLenderProfile = z.infer<typeof insertLenderProfileSchema>;
 export type LenderProfile = typeof lenderProfiles.$inferSelect;
@@ -143,6 +164,7 @@ export type ConsentRecord = typeof consentRecords.$inferSelect;
 export type AccountDeletionRequest = typeof accountDeletionRequests.$inferSelect;
 export type StoredLoanDraft = typeof loanDrafts.$inferSelect;
 export type StoredIdempotencyKey = typeof idempotencyKeys.$inferSelect;
+export type LoanInvitation = typeof loanInvitations.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 

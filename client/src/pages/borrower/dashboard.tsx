@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { getLoan, createPaymentRequest, rateLoan, findLoansByPhone } from "@/lib/api";
+import { getLoan, createPaymentRequest, rateLoan } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { subscribePush, isPushSupported, isPushGranted } from "@/lib/pushNotifications";
 import {
@@ -303,21 +303,14 @@ export default function BorrowerDashboard() {
     }
   };
 
-  const { data: allLoans = [], isLoading } = useQuery({
-    queryKey: ["/api/loans/by-phone", borrowerPhone],
-    queryFn: () => borrowerPhone ? findLoansByPhone(borrowerPhone) : [],
-    enabled: !!borrowerPhone,
-    refetchInterval: 5000,
-  });
-
-  const { data: singleLoan } = useQuery({
+  const { data: singleLoan, isLoading } = useQuery({
     queryKey: ["/api/loans", currentBorrowerLoanId],
     queryFn: () => currentBorrowerLoanId ? getLoan(currentBorrowerLoanId) : null,
-    enabled: !!currentBorrowerLoanId && !borrowerPhone,
+    enabled: !!currentBorrowerLoanId,
     refetchInterval: 5000,
   });
 
-  const loans = allLoans.length > 0 ? allLoans : (singleLoan ? [singleLoan] : []);
+  const loans = singleLoan ? [singleLoan] : [];
   const selectedLoan = loans.find((l: any) => l.id === selectedLoanId) || null;
 
   if (isLoading) {

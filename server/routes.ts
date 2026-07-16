@@ -22,6 +22,18 @@ import {
   loanCreationRepository,
   loanDraftRepository,
 } from "./repositories/loan-command-repository";
+import { registerInvitationRoutes } from "./routes/invitations";
+import { invitationRepository } from "./repositories/invitation-repository";
+import {
+  grantBorrowerAccess,
+  promoteBorrowerAccess,
+} from "./domain/borrower-session";
+import { hasActiveBorrowerAccess } from "./middleware/borrower-access";
+import { createDatabaseRateLimiter } from "./middleware/db-rate-limit";
+import {
+  acceptLoanIdempotently,
+  LoanAcceptanceConflictError,
+} from "./services/acceptance-service";
 
 const acceptLoanBodySchema = z.object({
   borrowerPassport: z.string().min(1),
@@ -73,6 +85,31 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  const isLenderLoanOwner = async (req: any, loanId: string) => {
+    if (!req.isAuthenticated?.()) return false;
+    const loan = await storage.getLoan(loanId);
+    if (!loan?.lenderProfileId) return false;
+    const profile = await storage.getLenderProfile(loan.lenderProfileId);
+    return profile?.userId === getUserId(req);
+  };
+  const hasBorrowerPhoneAccess = async (req: any, phone: string) => {
+    const normalizedPhone = phone.replace(/\D/g, "").slice(-10);
+    const grants = req.session?.borrowerAccess ?? [];
+    for (const grant of grants) {
+      if (
+        await hasActiveBorrowerAccess(
+          req,
+          grant.loanId,
+          invitationRepository,
+        )
+      ) {
+        const loan = await storage.getLoan(grant.loanId);
+        const contact = loan?.borrowerContact.replace(/\D/g, "").slice(-10);
+        if (contact === normalizedPhone) return true;
+      }
+    }
+    return false;
+  };
 
   await setupAuth(app);
   registerAuthRoutes(app);
@@ -109,6 +146,27 @@ export async function registerRoutes(
       const profile = await storage.getLenderProfile(lenderProfileId);
       return profile?.userId === userId;
     },
+  });
+  registerInvitationRoutes(app, {
+    repository: invitationRepository,
+    requireAuth: isAuthenticated,
+    getUserId,
+    verifyLoanOwner: async (userId, loanId) => {
+      const loan = await storage.getLoan(loanId);
+      if (!loan?.lenderProfileId) return false;
+      const profile = await storage.getLenderProfile(loan.lenderProfileId);
+      return profile?.userId === userId;
+    },
+    shortCodePepper:
+      process.env.INVITATION_CODE_PEPPER ||
+      process.env.SESSION_SECRET ||
+      "development-only-invitation-pepper",
+    grantBorrowerAccess: (req, loanId, invitationId) =>
+      grantBorrowerAccess(req as any, loanId, invitationId),
+    lookupRateLimiter: createDatabaseRateLimiter({
+      limit: 5,
+      windowMs: 15 * 60_000,
+    }),
   });
 
   startPaymentReminders();
@@ -155,8 +213,8 @@ export async function registerRoutes(
         console.error("Telegram auth error:", err);
         res.status(500).json({ message: "Auth failed" });
       });
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch {
+      res.status(400).json({ message: "Invalid Telegram authentication" });
     }
   });
 
@@ -195,9 +253,8 @@ export async function registerRoutes(
         }
         const phoneDigits = parsed.phone.replace(/\D/g, "");
         const normalizedPhone = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
-        const matchingLoans = await storage.findLoansByPhone(parsed.phone);
-        if (matchingLoans.length === 0) {
-          return res.status(400).json({ message: "No loans found for this phone" });
+        if (!(await hasBorrowerPhoneAccess(req, parsed.phone))) {
+          return res.status(403).json({ message: "Invitation required" });
         }
         await db.insert(pushSubscriptions).values({
           endpoint: parsed.endpoint,
@@ -218,8 +275,9 @@ export async function registerRoutes(
       }
 
       res.json({ success: true });
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch (error) {
+      console.error("Push subscribe error:", error);
+      res.status(400).json({ message: "Unable to update push subscription" });
     }
   });
 
@@ -235,12 +293,19 @@ export async function registerRoutes(
             await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
           }
         } else if (existing.type === "borrower") {
+          if (
+            !existing.phone ||
+            !(await hasBorrowerPhoneAccess(req, existing.phone))
+          ) {
+            return res.status(403).json({ message: "Invitation required" });
+          }
           await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
         }
       }
       res.json({ success: true });
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch (error) {
+      console.error("Push unsubscribe error:", error);
+      res.status(400).json({ message: "Unable to update push subscription" });
     }
   });
 
@@ -252,59 +317,106 @@ export async function registerRoutes(
     res.json(result);
   });
 
-  app.get("/api/loans/:id", async (req, res) => {
+  app.get("/api/loans/:id", async (req: any, res) => {
     const loan = await storage.getLoan(req.params.id);
     if (!loan) return res.status(404).json({ message: "Not found" });
+    const lenderAllowed = await isLenderLoanOwner(req, loan.id);
+    const borrowerAllowed = await hasActiveBorrowerAccess(
+      req,
+      loan.id,
+      invitationRepository,
+    );
+    if (!lenderAllowed && !borrowerAllowed) {
+      return res.status(404).json({ message: "Not found" });
+    }
     res.json(loan);
   });
 
-  app.get("/api/loans/by-phone/:phone", async (req, res) => {
-    const loans = await storage.findLoansByPhone(req.params.phone);
-    if (loans.length === 0) return res.status(404).json({ message: "Not found" });
-    res.json(loans);
-  });
-
-  app.post("/api/loans/:id/accept", async (req, res) => {
+  app.post("/api/loans/:id/accept", async (req: any, res) => {
     try {
+      if (
+        !(await hasActiveBorrowerAccess(
+          req,
+          req.params.id,
+          invitationRepository,
+        ))
+      ) {
+        return res.status(403).json({ message: "Invitation required" });
+      }
       const parsed = acceptLoanBodySchema.parse(req.body);
-      const loan = await storage.updateLoanStatus(req.params.id, "active", {
-        borrowerPassport: parsed.borrowerPassport,
-        borrowerAddress: parsed.borrowerAddress,
-        signedAt: new Date().toISOString(),
-      } as any);
-      if (!loan) return res.status(404).json({ message: "Not found" });
+      const loan = await acceptLoanIdempotently(
+        storage,
+        req.params.id,
+        {
+          borrowerPassport: parsed.borrowerPassport,
+          borrowerAddress: parsed.borrowerAddress,
+          signedAt: new Date().toISOString(),
+        },
+        () => promoteBorrowerAccess(req, req.params.id),
+      );
       const full = await storage.getLoan(loan.id);
       res.json(full);
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch (error) {
+      if (error instanceof LoanAcceptanceConflictError) {
+        return res.status(409).json({ message: "Loan cannot be accepted" });
+      }
+      console.error("Accept loan error:", error);
+      res.status(400).json({ message: "Unable to accept loan" });
     }
   });
 
-  app.post("/api/loans/:id/rate", async (req, res) => {
+  app.post("/api/loans/:id/rate", async (req: any, res) => {
     try {
       const parsed = rateLoanBodySchema.parse(req.body);
+      const allowed =
+        parsed.type === "lender"
+          ? await hasActiveBorrowerAccess(
+              req,
+              req.params.id,
+              invitationRepository,
+            )
+          : await isLenderLoanOwner(req, req.params.id);
+      if (!allowed) return res.status(403).json({ message: "Forbidden" });
       const loan = await storage.rateLoan(req.params.id, parsed.type, parsed.stars);
       if (!loan) return res.status(404).json({ message: "Not found" });
       res.json(loan);
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch (error) {
+      console.error("Rate loan error:", error);
+      res.status(400).json({ message: "Unable to save rating" });
     }
   });
 
-  app.post("/api/payment-requests", async (req, res) => {
+  app.post("/api/payment-requests", async (req: any, res) => {
     try {
       const parsed = paymentRequestBodySchema.parse(req.body);
+      if (
+        !(await hasActiveBorrowerAccess(
+          req,
+          parsed.loanId,
+          invitationRepository,
+        ))
+      ) {
+        return res.status(403).json({ message: "Invitation required" });
+      }
       const request = await storage.createPaymentRequest(parsed);
       notifyLenderPaymentRequest(parsed.loanId, parsed.amount).catch(err =>
         console.error("Push notify lender error:", err)
       );
       res.json(request);
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch (error) {
+      console.error("Create payment request error:", error);
+      res.status(400).json({ message: "Unable to create payment request" });
     }
   });
 
-  app.get("/api/payment-requests/:loanId", async (req, res) => {
+  app.get("/api/payment-requests/:loanId", async (req: any, res) => {
+    const allowed =
+      (await hasActiveBorrowerAccess(
+        req,
+        req.params.loanId,
+        invitationRepository,
+      )) || (await isLenderLoanOwner(req, req.params.loanId));
+    if (!allowed) return res.status(403).json({ message: "Forbidden" });
     const requests = await storage.getPaymentRequestsByLoan(req.params.loanId);
     res.json(requests);
   });
@@ -315,21 +427,25 @@ export async function registerRoutes(
       const profile = await storage.getLenderProfileByUserId(userId);
       if (!profile) return res.status(403).json({ message: "Forbidden" });
 
+      const paymentRequest = await storage.getPaymentRequest(req.params.id);
+      if (!paymentRequest) return res.status(404).json({ message: "Not found" });
+      const requestedLoan = await storage.getLoan(paymentRequest.loanId);
+      if (!requestedLoan || requestedLoan.lenderProfileId !== profile.id) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
       const strategy = req.body?.strategy === "reduce_term" ? "reduce_term" : "reduce_payment";
       const result = await storage.confirmPayment(req.params.id, strategy);
       if (!result) return res.status(404).json({ message: "Not found" });
-
-      if (result.loan.lenderProfileId !== profile.id) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
 
       notifyBorrowerPaymentConfirmed(result.loan.id, result.request.amount).catch(err =>
         console.error("Push notify borrower error:", err)
       );
 
       res.json(result);
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
+    } catch (error) {
+      console.error("Confirm payment error:", error);
+      res.status(400).json({ message: "Unable to confirm payment" });
     }
   });
 

@@ -151,9 +151,12 @@ export function registerProfileRoutes(
     }
   });
 
-  app.get("/api/lender-profile/:id", async (req, res) => {
+  app.get("/api/lender-profile/:id", requireAuth, async (req, res) => {
     const profile = await repository.findById(req.params.id);
     if (!profile) return res.status(404).json({ message: "Not found" });
+    if (profile.userId !== getUserId(req)) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
     res.json(profile);
   });
 

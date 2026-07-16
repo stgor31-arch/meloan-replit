@@ -20,12 +20,6 @@ export async function createLenderProfile(data: {
   return res.json();
 }
 
-export async function getLenderProfile(id: string) {
-  const res = await fetch(`/api/lender-profile/${id}`);
-  if (!res.ok) return null;
-  return res.json();
-}
-
 export async function updateLenderProfile(id: string, data: any) {
   const res = await apiRequest("PUT", `/api/lender-profile/${id}`, data);
   return res.json();
@@ -77,6 +71,41 @@ export async function requestLoanQuote(data: {
   return res.json();
 }
 
+export async function createLoanInvitation(
+  loanId: string,
+  expiresInHours = 72,
+) {
+  const res = await apiRequest(
+    "POST",
+    `/api/loans/${loanId}/invitations`,
+    { expiresInHours },
+  );
+  return res.json();
+}
+
+export async function getInvitation(token: string) {
+  const res = await fetch(`/api/invitations/${encodeURIComponent(token)}`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function markInvitationViewed(token: string) {
+  const res = await fetch(
+    `/api/invitations/${encodeURIComponent(token)}/view`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw new Error("Invitation unavailable");
+  return res.json();
+}
+
+export async function lookupInvitationCode(phone: string, code: string) {
+  const res = await apiRequest("POST", "/api/invitations/lookup-code", {
+    phone,
+    code,
+  });
+  return res.json();
+}
+
 export async function getLoans() {
   const res = await fetch("/api/loans", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch loans");
@@ -87,21 +116,6 @@ export async function getLoan(id: string) {
   const res = await fetch(`/api/loans/${id}`);
   if (!res.ok) return null;
   return res.json();
-}
-
-export async function findLoanByPhone(phone: string) {
-  const res = await fetch(`/api/loans/by-phone/${encodeURIComponent(phone)}`);
-  if (!res.ok) return null;
-  const data = await res.json();
-  if (Array.isArray(data)) return data[0] || null;
-  return data;
-}
-
-export async function findLoansByPhone(phone: string) {
-  const res = await fetch(`/api/loans/by-phone/${encodeURIComponent(phone)}`);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data) ? data : [data];
 }
 
 export async function acceptLoan(id: string, data: { borrowerPassport: string; borrowerAddress: string }) {
