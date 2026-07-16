@@ -8,6 +8,11 @@ import {
 import { db } from "./db";
 import { eq, desc, asc } from "drizzle-orm";
 import { addDays, addWeeks, addMonths, format, parseISO, differenceInDays } from "date-fns";
+import {
+  buildLoanQuote,
+  getRatePerPeriod,
+  type PaymentFrequency,
+} from "./domain/loan-calculator";
 
 export type OverpaymentStrategy = "reduce_term" | "reduce_payment";
 
@@ -42,18 +47,6 @@ export interface IStorage {
   rateLoan(loanId: string, type: "borrower" | "lender", stars: number): Promise<Loan | undefined>;
 }
 
-function getRatePerPeriod(ratePercent: number, frequency: string): number {
-  if (frequency === "weekly") return ratePercent / 100 / 52;
-  if (frequency === "daily") return ratePercent / 100 / 365;
-  return ratePercent / 100 / 12;
-}
-
-function getPeriodsCount(termMonths: number, frequency: string): number {
-  if (frequency === "weekly") return termMonths * 4;
-  if (frequency === "daily") return termMonths * 30;
-  return termMonths;
-}
-
 function addPeriod(date: Date, frequency: string, periods: number): Date {
   if (frequency === "monthly") return addMonths(date, periods);
   if (frequency === "weekly") return addWeeks(date, periods);
@@ -64,76 +57,12 @@ function getDailyRate(ratePercent: number): number {
   return ratePercent / 100 / 365;
 }
 
-interface ScheduleRow {
+interface RebuiltScheduleRow {
   date: string;
   amount: number;
   principalPart: number;
   interestPart: number;
   remainingAfter: number;
-}
-
-function buildAmortizationSchedule(
-  principal: number,
-  ratePercent: number,
-  termMonths: number,
-  frequency: "once" | "monthly" | "weekly" | "daily",
-  startDate: string
-): { schedule: ScheduleRow[]; pmt: number } {
-  const start = parseISO(startDate);
-  const schedule: ScheduleRow[] = [];
-
-  if (frequency === "once") {
-    const interest = Math.round(principal * (ratePercent / 100) * (termMonths / 12));
-    const total = principal + interest;
-    schedule.push({
-      date: format(addMonths(start, termMonths), "yyyy-MM-dd"),
-      amount: total,
-      principalPart: principal,
-      interestPart: interest,
-      remainingAfter: 0,
-    });
-    return { schedule, pmt: total };
-  }
-
-  const periods = getPeriodsCount(termMonths, frequency);
-  const r = getRatePerPeriod(ratePercent, frequency);
-
-  let pmt: number;
-  if (r > 0) {
-    pmt = (principal * r) / (1 - Math.pow(1 + r, -periods));
-  } else {
-    pmt = principal / periods;
-  }
-  pmt = Math.round(pmt);
-
-  let remaining = principal;
-  for (let i = 1; i <= periods; i++) {
-    const interestPart = Math.round(remaining * r);
-    let principalPart = pmt - interestPart;
-
-    if (i === periods) {
-      principalPart = remaining;
-      const finalAmount = principalPart + interestPart;
-      schedule.push({
-        date: format(addPeriod(start, frequency, i), "yyyy-MM-dd"),
-        amount: finalAmount,
-        principalPart,
-        interestPart,
-        remainingAfter: 0,
-      });
-    } else {
-      remaining -= principalPart;
-      schedule.push({
-        date: format(addPeriod(start, frequency, i), "yyyy-MM-dd"),
-        amount: pmt,
-        principalPart,
-        interestPart,
-        remainingAfter: Math.max(0, remaining),
-      });
-    }
-  }
-
-  return { schedule, pmt };
 }
 
 function rebuildScheduleFromDate(
@@ -142,12 +71,12 @@ function rebuildScheduleFromDate(
   frequency: "once" | "monthly" | "weekly" | "daily",
   fromDate: string,
   periodsLeft: number
-): ScheduleRow[] {
+): RebuiltScheduleRow[] {
   if (periodsLeft <= 0 || remainingPrincipal <= 0) return [];
 
   const start = parseISO(fromDate);
   const r = getRatePerPeriod(ratePercent, frequency);
-  const schedule: ScheduleRow[] = [];
+  const schedule: RebuiltScheduleRow[] = [];
 
   let pmt: number;
   if (r > 0) {
@@ -191,7 +120,7 @@ function calcPeriodsForReduceTerm(
   remainingPrincipal: number,
   currentPMT: number,
   ratePercent: number,
-  frequency: string
+  frequency: PaymentFrequency
 ): number {
   const r = getRatePerPeriod(ratePercent, frequency);
   if (remainingPrincipal <= 0) return 0;
@@ -232,11 +161,13 @@ export class DatabaseStorage implements IStorage {
     startDate: string;
     frequency: "once" | "monthly" | "weekly" | "daily";
   }): Promise<Loan & { schedule: ScheduleItem[] }> {
-    const { schedule, pmt } = buildAmortizationSchedule(
-      data.amount, data.ratePercent, data.termMonths, data.frequency, data.startDate
-    );
-
-    const totalRepayment = schedule.reduce((sum, item) => sum + item.amount, 0);
+    const quote = buildLoanQuote({
+      principalMinor: data.amount,
+      annualRatePercent: String(data.ratePercent),
+      termMonths: data.termMonths,
+      frequency: data.frequency,
+      startDate: data.startDate,
+    });
 
     const [loan] = await db.insert(loans).values({
       lenderProfileId: data.lenderProfileId,
@@ -248,19 +179,19 @@ export class DatabaseStorage implements IStorage {
       startDate: data.startDate,
       frequency: data.frequency,
       status: "pending",
-      monthlyPayment: pmt,
-      totalRepayment,
+      monthlyPayment: quote.regularPaymentMinor,
+      totalRepayment: quote.totalRepaymentMinor,
       remainingAmount: data.amount,
     }).returning();
 
-    const scheduleRows: InsertScheduleItem[] = schedule.map((item, index) => ({
+    const scheduleRows: InsertScheduleItem[] = quote.schedule.map((item) => ({
       loanId: loan.id,
-      itemIndex: index,
+      itemIndex: item.index,
       date: item.date,
-      amount: item.amount,
-      principalPart: item.principalPart,
-      interestPart: item.interestPart,
-      remainingAfter: item.remainingAfter,
+      amount: item.amountMinor,
+      principalPart: item.principalMinor,
+      interestPart: item.interestMinor,
+      remainingAfter: item.remainingMinor,
       status: "upcoming" as const,
     }));
 
