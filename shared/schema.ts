@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, numeric, timestamp, pgEnum, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { LOAN_STATUSES } from "./loan-status";
@@ -101,6 +101,25 @@ export const accountDeletionRequests = pgTable("account_deletion_requests", {
   resolvedAt: timestamp("resolved_at"),
 });
 
+export const loanDrafts = pgTable("loan_drafts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  data: jsonb("data").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const idempotencyKeys = pgTable("idempotency_keys", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  scope: varchar("scope").notNull(),
+  key: varchar("key").notNull(),
+  requestHash: varchar("request_hash").notNull(),
+  response: jsonb("response").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  scopeKeyUnique: uniqueIndex("idempotency_keys_scope_key_unique").on(table.scope, table.key),
+}));
+
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
 export type InsertLenderProfile = z.infer<typeof insertLenderProfileSchema>;
 export type LenderProfile = typeof lenderProfiles.$inferSelect;
@@ -122,6 +141,8 @@ export type PaymentRequest = typeof paymentRequests.$inferSelect;
 export type DocumentVersion = typeof documentVersions.$inferSelect;
 export type ConsentRecord = typeof consentRecords.$inferSelect;
 export type AccountDeletionRequest = typeof accountDeletionRequests.$inferSelect;
+export type StoredLoanDraft = typeof loanDrafts.$inferSelect;
+export type StoredIdempotencyKey = typeof idempotencyKeys.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 

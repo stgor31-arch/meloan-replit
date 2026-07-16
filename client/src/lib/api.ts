@@ -48,8 +48,20 @@ export async function createLoan(data: {
   ratePercent: number;
   startDate: string;
   frequency: string;
-}) {
-  const res = await apiRequest("POST", "/api/loans", data);
+}, idempotencyKey: string = crypto.randomUUID()) {
+  const res = await fetch("/api/loans", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: "Не удалось создать займ" }));
+    throw new Error(body.message ?? "Не удалось создать займ");
+  }
   return res.json();
 }
 

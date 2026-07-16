@@ -15,17 +15,13 @@ import { registerProfileRoutes } from "./routes/profile";
 import { registerAccountRoutes } from "./routes/account";
 import { accountRepository } from "./repositories/account-repository";
 import { registerLoanQuoteRoutes } from "./routes/loan-quotes";
-
-const createLoanBodySchema = z.object({
-  lenderProfileId: z.string().min(1),
-  borrowerName: z.string().min(1),
-  borrowerContact: z.string().min(1),
-  amount: z.number().int().positive(),
-  termMonths: z.number().int().positive().max(360),
-  ratePercent: z.number().min(0).max(1000),
-  startDate: z.string().min(1),
-  frequency: z.enum(["once", "monthly", "weekly", "daily"]),
-});
+import { registerLoanRoutes } from "./routes/loans";
+import { LoanService } from "./services/loan-service";
+import {
+  idempotencyRepository,
+  loanCreationRepository,
+  loanDraftRepository,
+} from "./repositories/loan-command-repository";
 
 const acceptLoanBodySchema = z.object({
   borrowerPassport: z.string().min(1),
@@ -101,6 +97,19 @@ export async function registerRoutes(
     getUserId,
   });
   registerLoanQuoteRoutes(app);
+  registerLoanRoutes(app, {
+    service: new LoanService({
+      draftRepository: loanDraftRepository,
+      loanRepository: loanCreationRepository,
+      idempotencyRepository,
+    }),
+    requireAuth: isAuthenticated,
+    getUserId,
+    verifyLenderProfile: async (userId, lenderProfileId) => {
+      const profile = await storage.getLenderProfile(lenderProfileId);
+      return profile?.userId === userId;
+    },
+  });
 
   startPaymentReminders();
 
@@ -230,21 +239,6 @@ export async function registerRoutes(
         }
       }
       res.json({ success: true });
-    } catch (e: any) {
-      res.status(400).json({ message: e.message });
-    }
-  });
-
-  app.post("/api/loans", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = getUserId(req);
-      const parsed = createLoanBodySchema.parse(req.body);
-      const profile = await storage.getLenderProfile(parsed.lenderProfileId);
-      if (!profile || profile.userId !== userId) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
-      const loan = await storage.createLoan(parsed);
-      res.json(loan);
     } catch (e: any) {
       res.status(400).json({ message: e.message });
     }

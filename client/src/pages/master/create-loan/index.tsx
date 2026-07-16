@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, Send } from "lucide-react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +10,11 @@ import {
   getMyProfile,
   requestLoanQuote,
 } from "@/lib/api";
+import {
+  clearLocalLoanDraft,
+  loadLocalLoanDraft,
+  saveLocalLoanDraft,
+} from "@/lib/draft-storage";
 import { BorrowerStep } from "./borrower-step";
 import { TermsStep } from "./terms-step";
 import { QuoteStep } from "./quote-step";
@@ -43,28 +48,35 @@ export function CreateLoanWizard({
 }: {
   lenderProfileId: string;
   requestQuote: (terms: LoanQuoteRequest) => Promise<LoanQuote>;
-  createLoan: (data: CreateLoanCommand) => Promise<any>;
+  createLoan: (data: CreateLoanCommand, idempotencyKey: string) => Promise<any>;
 }) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [step, setStep] = useState<WizardStep>("borrower");
-  const [data, setData] = useState<CreateLoanWizardData>({
-    borrowerName: "",
-    borrowerContact: "+7",
-    borrowerNote: "",
-    terms: {
-      amount: 100_000,
-      termMonths: 12,
-      annualRatePercent: "20",
-      frequency: "monthly",
-      startDate: today(),
+  const [data, setData] = useState<CreateLoanWizardData>(() =>
+    loadLocalLoanDraft(lenderProfileId) ?? {
+      borrowerName: "",
+      borrowerContact: "+7",
+      borrowerNote: "",
+      terms: {
+        amount: 100_000,
+        termMonths: 12,
+        annualRatePercent: "20",
+        frequency: "monthly",
+        startDate: today(),
+      },
     },
-  });
+  );
   const [quote, setQuote] = useState<LoanQuote | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [createdLoan, setCreatedLoan] = useState<any>(null);
   const [copied, setCopied] = useState(false);
+  const idempotencyKey = useRef(crypto.randomUUID());
+
+  useEffect(() => {
+    saveLocalLoanDraft(data, lenderProfileId);
+  }, [data, lenderProfileId]);
 
   const stepIndex = STEP_ORDER.indexOf(step);
 
@@ -101,16 +113,20 @@ export function CreateLoanWizard({
     if (!quote || !accepted) return;
     setIsLoading(true);
     try {
-      const loan = await createLoan({
-        lenderProfileId,
-        borrowerName: data.borrowerName,
-        borrowerContact: data.borrowerContact,
-        amount: quote.amount,
-        termMonths: quote.termMonths,
-        ratePercent: Number(quote.annualRatePercent),
-        startDate: data.terms.startDate,
-        frequency: quote.frequency,
-      });
+      const loan = await createLoan(
+        {
+          lenderProfileId,
+          borrowerName: data.borrowerName,
+          borrowerContact: data.borrowerContact,
+          amount: quote.amount,
+          termMonths: quote.termMonths,
+          ratePercent: Number(quote.annualRatePercent),
+          startDate: data.terms.startDate,
+          frequency: quote.frequency,
+        },
+        idempotencyKey.current,
+      );
+      clearLocalLoanDraft(lenderProfileId);
       setCreatedLoan(loan);
     } catch (error) {
       toast({
