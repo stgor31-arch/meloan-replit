@@ -204,6 +204,16 @@ export const loanEvents = pgTable("loan_events", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const loanDiscrepancies = pgTable("loan_discrepancies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  reporterType: varchar("reporter_type").notNull(),
+  reason: text("reason").notNull(),
+  status: varchar("status").notNull().default("open"),
+  reportedAt: timestamp("reported_at").notNull(),
+  resolvedAt: timestamp("resolved_at"),
+});
+
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
 export type InsertLenderProfile = z.infer<typeof insertLenderProfileSchema>;
 export type LenderProfile = typeof lenderProfiles.$inferSelect;
@@ -233,6 +243,7 @@ export type ScheduleVersion = typeof scheduleVersions.$inferSelect;
 export type LoanDocumentSnapshot = typeof loanDocumentSnapshots.$inferSelect;
 export type LoanDisbursement = typeof loanDisbursements.$inferSelect;
 export type LoanEvent = typeof loanEvents.$inferSelect;
+export type LoanDiscrepancy = typeof loanDiscrepancies.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 

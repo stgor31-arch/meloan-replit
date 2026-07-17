@@ -36,6 +36,11 @@ import { registerDashboardRoutes } from "./routes/dashboard";
 import { registerPaymentRoutes } from "./routes/payments";
 import { paymentRepository } from "./repositories/payment-repository";
 import { PaymentService } from "./services/payment-service";
+import { registerAuditRoutes } from "./routes/audit";
+import { AuditService } from "./domain/audit";
+import { ClosureService } from "./services/closure-service";
+import { auditRepository, closureRepository, overdueRepository } from "./repositories/lifecycle-repository";
+import { startOverdueProjectionJob } from "./services/overdue-service";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
@@ -206,8 +211,22 @@ export async function registerRoutes(
     onReported: (loanId, amount) => { void notifyLenderPaymentRequest(loanId, amount); },
     onConfirmed: (loanId, amount) => { void notifyBorrowerPaymentConfirmed(loanId, amount); },
   });
+  registerAuditRoutes(app, {
+    audit: new AuditService(auditRepository),
+    closure: new ClosureService(closureRepository),
+    requireAuth: isAuthenticated,
+    getUserId,
+    verifyLoanOwner: async (userId, loanId) => {
+      const loan = await storage.getLoan(loanId);
+      if (!loan?.lenderProfileId) return false;
+      const profile = await storage.getLenderProfile(loan.lenderProfileId);
+      return profile?.userId === userId;
+    },
+    hasBorrowerAccess: (req, loanId) => hasActiveBorrowerAccess(req, loanId, invitationRepository),
+  });
 
   startPaymentReminders();
+  startOverdueProjectionJob(overdueRepository);
 
   app.get("/api/telegram-bot-info", (_req, res) => {
     const token = process.env.TELEGRAM_BOT_TOKEN || "";

@@ -5,6 +5,7 @@ import {
   loanDisbursements,
   loanDocumentSnapshots,
   loanInvitations,
+  loanEvents,
   loans,
   loanVersions,
 } from "@shared/schema";
@@ -71,6 +72,7 @@ export const acceptanceRepository: VersionedAcceptanceRepository = {
             .set({ status: to })
             .where(and(eq(loans.id, loanId), eq(loans.status, from)))
             .returning({ id: loans.id });
+          if (row) await tx.insert(loanEvents).values({ loanId, type: "loan_status_changed", data: { from, to } });
           return Boolean(row);
         },
         async revokeInvitation(id) {
@@ -84,6 +86,7 @@ export const acceptanceRepository: VersionedAcceptanceRepository = {
             .insert(loanDisbursements)
             .values({ ...data, status: "pending" })
             .returning();
+          await tx.insert(loanEvents).values({ loanId: data.loanId, type: "disbursement_recorded", data: { disbursementId: row.id, amount: data.amount, method: data.method, disbursedAt: data.disbursedAt.toISOString() } });
           return row;
         },
         async getDisbursement(id) {
@@ -106,6 +109,7 @@ export const acceptanceRepository: VersionedAcceptanceRepository = {
             )
             .returning();
           if (!row) throw new Error("Disbursement unavailable");
+          await tx.insert(loanEvents).values({ loanId: row.loanId, type: "disbursement_confirmed", data: { disbursementId: row.id, confirmedAt: confirmedAt.toISOString() } });
           return row;
         },
         async getLoanForDisbursement(loanId) {

@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   documentVersions,
   loanInvitations,
+  loanEvents,
   loans,
   loanVersions,
 } from "@shared/schema";
@@ -42,6 +43,7 @@ export const invitationRepository: InvitationRepository = {
         ...input,
         loanVersionId: loan.currentVersionId,
       }).returning();
+      await tx.insert(loanEvents).values({ loanId: input.loanId, type: "invitation_created", data: { invitationId: row.id, loanVersionId: row.loanVersionId, expiresAt: row.expiresAt.toISOString() } });
       return row;
     });
   },
@@ -89,6 +91,7 @@ export const invitationRepository: InvitationRepository = {
           .update(loans)
           .set({ status: "invitation_viewed" })
           .where(and(eq(loans.id, row.loanId), eq(loans.status, "invitation_sent")));
+        await tx.insert(loanEvents).values({ loanId: row.loanId, type: "invitation_viewed", data: { invitationId: row.id, viewedAt: viewedAt.toISOString() } });
       }
       return row;
     });

@@ -219,3 +219,17 @@ export async function confirmPayment(requestId: string, data: { amountMinor: num
   const res = await apiRequest("POST", `/api/payment-requests/${requestId}/confirm`, data);
   return res.json();
 }
+
+export async function getLoanTimeline(loanId: string) {
+  const res = await fetch(`/api/loans/${loanId}/timeline`, { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch timeline");
+  return res.json();
+}
+export async function closeLoan(loanId: string) {
+  const res = await apiRequest("POST", `/api/loans/${loanId}/close`);
+  return res.json();
+}
+export async function reportLoanDiscrepancy(loanId: string, reason: string) {
+  const res = await apiRequest("POST", `/api/loans/${loanId}/report-discrepancy`, { reason });
+  return res.json();
+}

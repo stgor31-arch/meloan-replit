@@ -41,7 +41,7 @@ export class PaymentService {
       if (!(await tx.confirmPendingRequest(input.requestId, { confirmedAmount: input.amountMinor, confirmedAt: new Date(input.paidAt), strategy: input.strategy }))) throw new PaymentConflictError("Payment already handled");
       await tx.replaceSchedule(context.loan.id, preview.schedule);
       await tx.createScheduleVersion({ loanVersionId: context.loan.currentVersionId, schedule: preview.schedule });
-      await tx.updateLoan(context.loan.id, { remainingAmount: preview.remainingPrincipal, monthlyPayment: preview.newRegularPayment, status: preview.status === "closed" ? "closed" : context.loan.status });
+      await tx.updateLoan(context.loan.id, { remainingAmount: preview.remainingPrincipal, monthlyPayment: preview.newRegularPayment, status: context.loan.status });
       await tx.appendAuditEvent({ loanId: context.loan.id, type: "payment_confirmed", data: { requestId: input.requestId, amountMinor: input.amountMinor, paidAt: input.paidAt, strategy: input.strategy ?? null, remainingPrincipal: preview.remainingPrincipal } });
       return preview;
     });

@@ -5,6 +5,7 @@ import {
   loans,
   scheduleItems,
   loanVersions,
+  loanEvents,
   scheduleVersions,
   type InsertScheduleItem,
   type StoredLoanDraft,
@@ -146,6 +147,7 @@ async function createLoanRows(executor: DatabaseExecutor, input: CreateLoanInput
     .update(loans)
     .set({ currentVersionId: version.id })
     .where(eq(loans.id, loan.id));
+  await executor.insert(loanEvents).values({ loanId: loan.id, type: "loan_created", data: { loanVersionId: version.id, termsHash } });
   return { ...loan, currentVersionId: version.id, schedule };
 }
 

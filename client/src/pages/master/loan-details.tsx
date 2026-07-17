@@ -14,10 +14,12 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import {
   confirmPayment,
+  closeLoan,
   createDisbursement,
   createLoanInvitation,
   getLoan,
   getPaymentRequests,
+  getLoanTimeline,
   previewPayment,
   rateLoan,
 } from "@/lib/api";
@@ -138,6 +140,7 @@ export default function MasterLoanDetails() {
     enabled: !!loanId,
     refetchInterval: 5000,
   });
+  const { data: timeline = [] } = useQuery({ queryKey: ["/api/loans", loanId, "timeline"], queryFn: () => getLoanTimeline(loanId!), enabled: !!loanId });
 
   const confirmMutation = useMutation({
     mutationFn: ({ requestId, amount, strategy }: { requestId: string; amount: number; strategy?: OverpaymentStrategy }) =>
@@ -159,6 +162,7 @@ export default function MasterLoanDetails() {
     onSuccess: (preview, variables) => setStrategySheet((current) => current ? { ...current, strategy: variables.strategy, preview } : current),
     onError: () => toast({ title: "Не удалось построить расчёт", variant: "destructive" }),
   });
+  const closeMutation = useMutation({ mutationFn: () => closeLoan(loanId!), onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/loans", loanId] }); queryClient.invalidateQueries({ queryKey: ["/api/loans", loanId, "timeline"] }); toast({ title: "Займ закрыт", description: "Итоговая история сохранена." }); }, onError: () => toast({ title: "Займ пока нельзя закрыть", description: "Проверьте остаток и незавершённые операции.", variant: "destructive" }) });
 
   const rateMutation = useMutation({
     mutationFn: (stars: number) => rateLoan(loanId!, "borrower", stars),
@@ -232,6 +236,7 @@ export default function MasterLoanDetails() {
   return (
     <MobileLayout title={t.loan_details} showBack>
       <div className="space-y-6">
+        {loan.remainingAmount === 0 && loan.status !== "closed" && <Card className="rounded-2xl border-2 border-emerald-200 bg-emerald-50"><CardContent className="space-y-3 p-5"><h3 className="font-semibold">Остаток погашен</h3><p className="text-sm text-slate-600">Проверьте историю и подтвердите отсутствие задолженности.</p><Button className="w-full" disabled={closeMutation.isPending} onClick={() => closeMutation.mutate()}>{closeMutation.isPending ? "Закрываем…" : "Подтвердить закрытие займа"}</Button></CardContent></Card>}
         {loan.status === "terms_confirmed" && (
           <Card className="rounded-2xl border-2 border-blue-200 bg-blue-50">
             <CardContent className="space-y-4 p-5">
@@ -458,6 +463,7 @@ export default function MasterLoanDetails() {
                 ))}
             </div>
         </div>
+        {timeline.length > 0 && <section className="space-y-3"><h3 className="text-lg font-semibold">История займа</h3>{timeline.map((event: any) => <div key={event.id} className="rounded-xl border bg-white p-3 text-sm"><strong>{event.type === "payment_confirmed" ? "Платёж подтверждён" : event.type === "loan_closed" ? "Займ закрыт" : event.type === "loan_overdue" ? "Зафиксирована просрочка" : event.type === "discrepancy_reported" ? "Сообщено о расхождении" : "Событие займа"}</strong><p className="text-xs text-slate-500">{new Date(event.createdAt).toLocaleString("ru-RU")}</p></div>)}</section>}
       </div>
 
       <AnimatePresence>
