@@ -6,4 +6,4 @@
 - Deployment mode: logical checkpoint; no intermediate production restart.
 - Staging evidence: pending quote/create verification in the final lifecycle.
 - Rollback: final rollout backup pair.
-- Result: pending final one-shot rollout.
+- Result: deployed within candidate `f505edc`; staging quote/create/idempotency lifecycle passed.

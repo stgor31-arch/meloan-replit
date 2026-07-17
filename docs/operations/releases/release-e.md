@@ -6,4 +6,4 @@
 - Deployment mode: logical checkpoint; no intermediate production restart.
 - Staging evidence: pending normal payment, both strategy, closure, notification and PWA verification.
 - Rollback: final rollout backup pair.
-- Result: pending final one-shot rollout.
+- Result: deployed within candidate `f505edc`; normal payment, both overpayment strategies, payoff, closure and timeline passed.

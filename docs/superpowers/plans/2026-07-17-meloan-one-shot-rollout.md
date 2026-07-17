@@ -7,7 +7,7 @@
 Правило не расширяет согласованный объём работ и не применяется при новом риске
 для production, разрушительном действии или необходимости новых полномочий.
 
-## Task 1: Закрыть migration blockers
+## Task 1: Закрыть migration blockers — complete
 
 - Добавить tested migration runner и `db:migrate`.
 - Исправить порядок `loan_events` и migration compatibility.
@@ -16,13 +16,13 @@
 - Добавить explicit loopback staging cookie override с production-secure default.
 - Запустить TypeScript, Vitest, build и E2E; выполнить независимый review; commit.
 
-## Task 2: Подготовить release records
+## Task 2: Подготовить release records — complete
 
 - Создать `docs/operations/releases/release-a.md` … `release-f.md`.
 - Записать logical SHA ranges, migrations, backup/staging/prod evidence, smoke, rollback и result.
 - Зафиксировать one-shot candidate SHA.
 
-## Task 3: Staging на VPS
+## Task 3: Staging на VPS — complete
 
 - Read-only preflight обоих сайтов и сервисов.
 - Создать verified production backup.
@@ -31,7 +31,7 @@
 - Выполнить migrations, legal seed, real API/browser lifecycle и SQL invariants.
 - Удалить тестовые данные только вместе со staging DB, не из production.
 
-## Task 4: Production rollout
+## Task 4: Production rollout — complete
 
 - Повторить fresh backup и invariants.
 - Доставить exact candidate SHA из GitHub.

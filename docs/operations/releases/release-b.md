@@ -7,4 +7,4 @@
 - Legal status: eight technical test versions retain an explicit warning that lawyer review and operator details are required.
 - Staging evidence: pending final candidate run on the restored production database.
 - Rollback: final rollout backup pair.
-- Result: pending final one-shot rollout.
+- Result: deployed within candidate `f505edc`; 8/8 legal test versions retain the lawyer warning.

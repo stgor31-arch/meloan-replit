@@ -6,4 +6,4 @@
 - Deployment mode: logical checkpoint; no intermediate production restart.
 - Staging evidence: pending invite/accept/disbursement/receipt verification in the final lifecycle.
 - Rollback: final rollout backup pair.
-- Result: pending final one-shot rollout.
+- Result: deployed within candidate `f505edc`; invitation, 8-document acceptance, disbursement and receipt lifecycle passed.
