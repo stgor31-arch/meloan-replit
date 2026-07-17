@@ -69,6 +69,7 @@ describe("acceptLoanIdempotently", () => {
 
 function createVersionedRepository(
   initialStatus: any = "awaiting_borrower_confirmation",
+  documents: Array<{ id: string; type: string; version: string; contentHash: string; content: string; status: "published" }> | undefined = undefined,
 ): VersionedAcceptanceRepository & {
   events: Array<{ type: string; [key: string]: unknown }>;
 } {
@@ -87,7 +88,7 @@ function createVersionedRepository(
       currentVersionId: "version-1",
     },
     version: { id: "version-1", loanId: "loan-1", version: 1 },
-    documents: [
+    documents: documents ?? [
       {
         id: "document-1",
         type: "loan-terms",
@@ -172,6 +173,20 @@ describe("versioned acceptance lifecycle", () => {
     expect(repository.events.filter((event) => event.type === "consent")).toHaveLength(2);
     expect(repository.events.filter((event) => event.type === "snapshot")).toHaveLength(2);
     expect(repository.events).not.toContainEqual({ type: "status", status: "active" });
+  });
+
+  it("rejects acceptance when no published legal documents exist", async () => {
+    const repository = createVersionedRepository("awaiting_borrower_confirmation", []);
+
+    await expect(acceptVersionedLoanTerms(repository, {
+      invitationId: "invitation-1",
+      loanVersionId: "version-1",
+      borrowerId: "borrower-session-1",
+      borrowerPassport: "45 00 123456",
+      borrowerAddress: "Москва",
+      acceptedDocumentVersionIds: [],
+      acceptedAt: new Date("2026-07-16T12:00:00.000Z"),
+    })).rejects.toBeInstanceOf(LoanAcceptanceConflictError);
   });
 
   it("invalidates the old invitation when the borrower requests changes", async () => {

@@ -1,3 +1,13 @@
+CREATE TABLE IF NOT EXISTS "loan_events" (
+  "id" varchar PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "loan_id" varchar NOT NULL,
+  "type" varchar NOT NULL,
+  "data" jsonb NOT NULL,
+  "created_at" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "loan_events_loan_id_loans_id_fk" FOREIGN KEY ("loan_id") REFERENCES "public"."loans"("id") ON DELETE cascade
+);
+CREATE INDEX IF NOT EXISTS "loan_events_loan_id_idx" ON "loan_events" USING btree ("loan_id");
+
 CREATE TABLE IF NOT EXISTS "loan_invitations" (
   "id" varchar PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "loan_id" varchar NOT NULL,

@@ -159,6 +159,7 @@ export async function acceptVersionedLoanTerms(
 
     const acceptedIds = new Set(command.acceptedDocumentVersionIds);
     if (
+      context.documents.length === 0 ||
       context.documents.some(
         (document) => document.status !== "published" || !acceptedIds.has(document.id),
       ) || acceptedIds.size !== context.documents.length

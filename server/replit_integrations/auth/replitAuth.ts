@@ -8,6 +8,7 @@ import memoize from "memoizee";
 import connectPg from "connect-pg-simple";
 import { authStorage } from "./storage";
 import { requireSameOriginForSessionMutation } from "../../middleware/authorization";
+import { shouldUseSecureSessionCookie } from "./session-cookie";
 
 const getOidcConfig = memoize(
   async () => {
@@ -39,7 +40,7 @@ export function getSession() {
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: true,
+      secure: shouldUseSecureSessionCookie(),
       sameSite: "lax",
       maxAge: sessionTtl,
     },

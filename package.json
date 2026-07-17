@@ -14,7 +14,9 @@
     "test:client": "vitest run client",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "db:migrate": "tsx script/migrate.ts",
+    "db:seed-legal": "tsx script/seed-legal-documents.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

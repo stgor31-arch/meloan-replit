@@ -16,7 +16,7 @@ SET "reported_at" = COALESCE(NULLIF("timestamp", '')::timestamp, now());
 ALTER TABLE "payment_requests" ADD CONSTRAINT "payment_requests_strategy_check"
   CHECK ("strategy" IS NULL OR "strategy" IN ('reduce_term', 'reduce_payment'));
 
-CREATE TABLE "loan_events" (
+CREATE TABLE IF NOT EXISTS "loan_events" (
   "id" varchar PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "loan_id" varchar NOT NULL,
   "type" varchar NOT NULL,
@@ -24,4 +24,4 @@ CREATE TABLE "loan_events" (
   "created_at" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "loan_events_loan_id_loans_id_fk" FOREIGN KEY ("loan_id") REFERENCES "public"."loans"("id") ON DELETE cascade
 );
-CREATE INDEX "loan_events_loan_id_idx" ON "loan_events" USING btree ("loan_id");
+CREATE INDEX IF NOT EXISTS "loan_events_loan_id_idx" ON "loan_events" USING btree ("loan_id");
