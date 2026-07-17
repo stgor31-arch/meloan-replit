@@ -56,8 +56,8 @@ export class NotificationService {
             url: "/notifications",
           },
         });
-      } catch (error) {
-        console.error("Push delivery failed after notification was stored", error);
+      } catch {
+        console.error("Push delivery failed after notification was stored");
       }
     }
     return notification;
@@ -72,8 +72,8 @@ export class NotificationService {
         body: "Откройте приложение, чтобы посмотреть обновление.",
         url: "/notifications",
       } });
-    } catch (error) {
-      console.error("Push delivery failed", error);
+    } catch {
+      console.error("Push delivery failed");
     }
   }
 }

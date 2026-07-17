@@ -123,8 +123,7 @@ export function registerOAuthProviderRoutes(app: Express) {
       });
 
       if (!tokenRes.ok) {
-        const body = await tokenRes.text();
-        console.error("Yandex token exchange failed:", tokenRes.status, body);
+        console.error(`Yandex token exchange failed; status=${tokenRes.status}`);
         return res.redirect("/login?error=yandex_token");
       }
 
@@ -134,7 +133,7 @@ export function registerOAuthProviderRoutes(app: Express) {
       });
 
       if (!infoRes.ok) {
-        console.error("Yandex userinfo failed:", infoRes.status);
+        console.error(`Yandex userinfo failed; status=${infoRes.status}`);
         return res.redirect("/login?error=yandex_profile");
       }
 
@@ -157,13 +156,13 @@ export function registerOAuthProviderRoutes(app: Express) {
 
       loginWithRegeneratedSession(req, { userId: user.id, authProvider: "yandex" }, (err: any) => {
         if (err) {
-          console.error("Yandex session error:", err);
+          console.error("Yandex session creation failed");
           return res.redirect("/login?error=session");
         }
         res.redirect("/master/dashboard");
       });
-    } catch (e) {
-      console.error("Yandex auth error:", e);
+    } catch {
+      console.error("Yandex auth failed");
       res.redirect("/login?error=yandex_failed");
     }
   });
@@ -229,14 +228,13 @@ export function registerOAuthProviderRoutes(app: Express) {
       });
 
       if (!tokenRes.ok) {
-        const body = await tokenRes.text();
-        console.error("VK token exchange failed:", tokenRes.status, body);
+        console.error(`VK token exchange failed; status=${tokenRes.status}`);
         return res.redirect("/login?error=vk_token");
       }
 
       const tokens = await tokenRes.json();
       if (!tokens.access_token) {
-        console.error("VK token response missing access_token:", tokens);
+        console.error("VK token response missing access token");
         return res.redirect("/login?error=vk_token");
       }
 
@@ -250,7 +248,7 @@ export function registerOAuthProviderRoutes(app: Express) {
       });
 
       if (!infoRes.ok) {
-        console.error("VK userinfo failed:", infoRes.status);
+        console.error(`VK userinfo failed; status=${infoRes.status}`);
         return res.redirect("/login?error=vk_profile");
       }
 
@@ -270,13 +268,13 @@ export function registerOAuthProviderRoutes(app: Express) {
 
       loginWithRegeneratedSession(req, { userId: user.id, authProvider: "vk" }, (err: any) => {
         if (err) {
-          console.error("VK session error:", err);
+          console.error("VK session creation failed");
           return res.redirect("/login?error=session");
         }
         res.redirect("/master/dashboard");
       });
-    } catch (e) {
-      console.error("VK auth error:", e);
+    } catch {
+      console.error("VK auth failed");
       res.redirect("/login?error=vk_failed");
     }
   });

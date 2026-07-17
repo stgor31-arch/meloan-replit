@@ -57,6 +57,20 @@ sha256sum "/var/backups/meloan/db-$BACKUP_TS.dump" "/var/backups/meloan/app-$BAC
 pg_restore --list "/var/backups/meloan/db-$BACKUP_TS.dump" >/dev/null
 ```
 
+## 3.1. Blocking staging lifecycle
+
+До production deploy поднять подтверждённый commit на отдельной staging-БД с теми же migrations. На staging выполнить реальными HTTP-запросами и browser session:
+
+```text
+lender login → profile → quote → create → invitation
+→ borrower acceptance → disbursement → receipt
+→ normal payment → reduce_term → reduce_payment → closure
+```
+
+Зафиксировать test loan ID и проверить SQL-инварианты: статусы, current version, document snapshots, consents, disbursement, три confirmed payment requests, schedule versions, нулевой остаток и immutable timeline.
+
+Если отдельная staging-БД, корректные secrets или полностью применённые migrations отсутствуют, production rollout заблокирован. Mocked Playwright и unit/integration tests не заменяют этот шаг.
+
 ## 4. Deploy
 
 Deploy выполняется только из подтверждённого commit SHA:

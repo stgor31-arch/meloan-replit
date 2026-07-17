@@ -73,7 +73,7 @@ function register(
       requireAuth: (_req, _res, next) => next(),
       getUserId: () => "user-1",
       verifyLoanOwner: async () => true,
-      now: options.now,
+      now: options.now ?? (() => new Date("2026-07-16T12:00:00.000Z")),
       lookupRateLimiter: options.rateLimiter,
       shortCodePepper: "test-pepper",
       grantBorrowerAccess,

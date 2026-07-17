@@ -13,8 +13,8 @@ export function registerAuthRoutes(app: Express): void {
       }
       const user = await authStorage.getUser(userId);
       res.json(user);
-    } catch (error) {
-      console.error("Error fetching user:", error);
+    } catch {
+      console.error("Fetching authenticated user failed");
       res.status(500).json({ message: "Failed to fetch user" });
     }
   });

@@ -43,6 +43,7 @@ import { auditRepository, closureRepository, overdueRepository } from "./reposit
 import { startOverdueProjectionJob } from "./services/overdue-service";
 import { registerNotificationRoutes } from "./routes/notifications";
 import { registerPlanRoutes } from "./routes/plans";
+import { requireSameOriginForSessionMutation } from "./middleware/authorization";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
@@ -110,6 +111,7 @@ export async function registerRoutes(
   };
 
   await setupAuth(app);
+  app.use("/api", requireSameOriginForSessionMutation);
   registerAuthRoutes(app);
   registerOAuthProviderRoutes(app);
   registerPlanRoutes(app, {
@@ -302,8 +304,8 @@ export async function registerRoutes(
             profileImageUrl: data.photo_url || null,
           });
         });
-      }).catch((err) => {
-        console.error("Telegram auth error:", err);
+      }).catch(() => {
+        console.error("Telegram auth failed");
         res.status(500).json({ message: "Auth failed" });
       });
     } catch {
@@ -368,8 +370,8 @@ export async function registerRoutes(
       }
 
       res.json({ success: true });
-    } catch (error) {
-      console.error("Push subscribe error:", error);
+    } catch {
+      console.error("Push subscribe failed");
       res.status(400).json({ message: "Unable to update push subscription" });
     }
   });
@@ -396,8 +398,8 @@ export async function registerRoutes(
         }
       }
       res.json({ success: true });
-    } catch (error) {
-      console.error("Push unsubscribe error:", error);
+    } catch {
+      console.error("Push unsubscribe failed");
       res.status(400).json({ message: "Unable to update push subscription" });
     }
   });
@@ -445,8 +447,8 @@ export async function registerRoutes(
       const loan = await storage.rateLoan(req.params.id, parsed.type, parsed.stars);
       if (!loan) return res.status(404).json({ message: "Not found" });
       res.json(loan);
-    } catch (error) {
-      console.error("Rate loan error:", error);
+    } catch {
+      console.error("Rate loan failed");
       res.status(400).json({ message: "Unable to save rating" });
     }
   });

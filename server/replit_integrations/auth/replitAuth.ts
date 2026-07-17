@@ -7,6 +7,7 @@ import type { Express, RequestHandler } from "express";
 import memoize from "memoizee";
 import connectPg from "connect-pg-simple";
 import { authStorage } from "./storage";
+import { requireSameOriginForSessionMutation } from "../../middleware/authorization";
 
 const getOidcConfig = memoize(
   async () => {
@@ -39,6 +40,7 @@ export function getSession() {
     cookie: {
       httpOnly: true,
       secure: true,
+      sameSite: "lax",
       maxAge: sessionTtl,
     },
   });
@@ -82,9 +84,9 @@ export async function setupAuth(app: Express) {
       res.redirect("/login?error=replit_auth_not_configured");
     });
 
-    app.get("/api/logout", (req: any, res) => {
+    app.post("/api/logout", requireSameOriginForSessionMutation, (req: any, res) => {
       req.logout(() => {
-        res.redirect("/");
+        res.status(204).end();
       });
     });
 
@@ -143,18 +145,18 @@ export async function setupAuth(app: Express) {
     })(req, res, next);
   });
 
-  app.get("/api/logout", (req: any, res) => {
+  app.post("/api/logout", requireSameOriginForSessionMutation, (req: any, res) => {
     const isNonOidcUser = !!req.user?.authProvider;
     req.logout(() => {
       if (isNonOidcUser) {
-        res.redirect("/");
+        res.status(204).end();
       } else {
-        res.redirect(
-          client.buildEndSessionUrl(config, {
+        res.json({
+          redirectUrl: client.buildEndSessionUrl(config, {
             client_id: process.env.REPL_ID!,
             post_logout_redirect_uri: `${req.protocol}://${req.hostname}`,
-          }).href
-        );
+          }).href,
+        });
       }
     });
   });

@@ -25,7 +25,7 @@ export async function runOverdueProjection(repository: OverdueRepository, now = 
 let overdueTimer: NodeJS.Timeout | undefined;
 export function startOverdueProjectionJob(repository: OverdueRepository) {
   if (overdueTimer) return;
-  const run = () => { void runOverdueProjection(repository).catch((error) => console.error("Overdue projection failed:", error)); };
+  const run = () => { void runOverdueProjection(repository).catch(() => console.error("Overdue projection failed")); };
   run();
   overdueTimer = setInterval(run, 60 * 60_000);
   overdueTimer.unref?.();

@@ -58,8 +58,8 @@ export function registerAcceptanceRoutes(
       });
       dependencies.promoteBorrowerAccess(req, invitation.loanId);
       res.json(result);
-    } catch (error) {
-      console.error("Versioned acceptance error:", error);
+    } catch {
+      console.error("Versioned acceptance failed");
       res.status(409).json({ message: "Loan terms cannot be accepted" });
     }
   });
@@ -78,8 +78,8 @@ export function registerAcceptanceRoutes(
         invitationId: invitation.id,
         reason,
       }));
-    } catch (error) {
-      console.error("Request loan change error:", error);
+    } catch {
+      console.error("Request loan change failed");
       res.status(409).json({ message: "Change cannot be requested" });
     }
   });
@@ -98,8 +98,8 @@ export function registerAcceptanceRoutes(
         invitationId: invitation.id,
         reason,
       }));
-    } catch (error) {
-      console.error("Reject loan error:", error);
+    } catch {
+      console.error("Reject loan failed");
       res.status(409).json({ message: "Loan cannot be rejected" });
     }
   });
@@ -115,8 +115,8 @@ export function registerAcceptanceRoutes(
         loanId: req.params.id,
         ...input,
       }));
-    } catch (error) {
-      console.error("Create disbursement error:", error);
+    } catch {
+      console.error("Create disbursement failed");
       res.status(409).json({ message: "Disbursement cannot be recorded" });
     }
   });
@@ -133,8 +133,8 @@ export function registerAcceptanceRoutes(
           disbursementId: req.params.disbursementId,
           confirmedAt: new Date(),
         }));
-      } catch (error) {
-        console.error("Confirm disbursement receipt error:", error);
+      } catch {
+        console.error("Confirm disbursement receipt failed");
         res.status(409).json({ message: "Receipt cannot be confirmed" });
       }
     },

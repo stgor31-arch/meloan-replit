@@ -25,6 +25,7 @@ describe("logout", () => {
     await logout(navigate);
 
     expect(fetchMock).toHaveBeenCalledWith("/api/logout", {
+      method: "POST",
       credentials: "include",
     });
     expect(useStore.getState()).toMatchObject({

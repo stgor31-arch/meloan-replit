@@ -61,7 +61,7 @@ function OverpaymentStrategySheet({ reqAmount, scheduledAmount, selectedStrategy
       >
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold">Переплата: +{overpaid.toLocaleString()} ₽</h3>
-          <button onClick={onClose} className="p-1 rounded-full hover:bg-gray-100" data-testid="button-close-strategy-sheet">
+          <button onClick={onClose} aria-label="Закрыть выбор стратегии" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-gray-100" data-testid="button-close-strategy-sheet">
             <X className="w-5 h-5 text-gray-400" />
           </button>
         </div>
@@ -272,11 +272,12 @@ export default function MasterLoanDetails() {
                         {[1, 2, 3, 4, 5].map((star) => (
                             <button
                                 key={star}
+                                aria-label={`Оценить заёмщика на ${star}`}
                                 data-testid={`button-rate-${star}`}
                                 onMouseEnter={() => setHoverRating(star)}
                                 onMouseLeave={() => setHoverRating(0)}
                                 onClick={() => rateMutation.mutate(star)}
-                                className="focus:outline-none transition-transform active:scale-90"
+                                className="flex h-11 w-11 items-center justify-center rounded-full transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-90"
                             >
                                 <Star
                                     className={cn(

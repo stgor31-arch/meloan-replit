@@ -27,7 +27,7 @@ async function sendPush(endpoint: string, p256dh: string, auth: string, payload:
     if (error.statusCode === 410 || error.statusCode === 404) {
       await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
     }
-    console.error("Push send error:", error.statusCode || error.message);
+    console.error("Push send failed");
   }
 }
 
@@ -97,13 +97,13 @@ export async function dispatchPendingPushNotifications() {
 }
 
 export function startPaymentReminders() {
-  checkUpcomingPayments().catch(err => console.error("Payment reminder check error:", err));
-  dispatchPendingPushNotifications().catch(err => console.error("Push dispatch error:", err));
+  checkUpcomingPayments().catch(() => console.error("Payment reminder check failed"));
+  dispatchPendingPushNotifications().catch(() => console.error("Push dispatch failed"));
 
   setInterval(() => {
-    checkUpcomingPayments().catch(err => console.error("Payment reminder check error:", err));
+    checkUpcomingPayments().catch(() => console.error("Payment reminder check failed"));
   }, 60 * 60 * 1000);
   setInterval(() => {
-    dispatchPendingPushNotifications().catch(err => console.error("Push dispatch error:", err));
+    dispatchPendingPushNotifications().catch(() => console.error("Push dispatch failed"));
   }, 60 * 1000);
 }
