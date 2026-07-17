@@ -41,6 +41,7 @@ import { AuditService } from "./domain/audit";
 import { ClosureService } from "./services/closure-service";
 import { auditRepository, closureRepository, overdueRepository } from "./repositories/lifecycle-repository";
 import { startOverdueProjectionJob } from "./services/overdue-service";
+import { registerNotificationRoutes } from "./routes/notifications";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
@@ -110,6 +111,24 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   registerOAuthProviderRoutes(app);
+  registerNotificationRoutes(app, async (req: any) => {
+    if (req.isAuthenticated?.()) return { type: "lender", id: getUserId(req) };
+    const loanIds: string[] = [];
+    let borrowerId: string | null = null;
+    for (const grant of req.session?.borrowerAccess ?? []) {
+      if (await hasActiveBorrowerAccess(req, grant.loanId, invitationRepository)) {
+        const loan = await storage.getLoan(grant.loanId);
+        const digits = loan?.borrowerContact.replace(/\D/g, "");
+        if (digits) {
+          const normalized = digits.slice(-10);
+          if (borrowerId && borrowerId !== normalized) continue;
+          borrowerId = normalized;
+          loanIds.push(grant.loanId);
+        }
+      }
+    }
+    return borrowerId ? { type: "borrower", id: borrowerId, loanIds } : null;
+  });
   registerDocumentRoutes(app, {
     repository: documentRepository,
     requireAuth: isAuthenticated,

@@ -28,6 +28,8 @@ import CookiesPage from "@/pages/legal/cookies";
 import SupportPolicyPage from "@/pages/legal/support-policy";
 import ServiceRolePage from "@/pages/legal/service-role";
 import { AnimatePresence } from "framer-motion";
+import NotificationsPage from "@/pages/notifications";
+import NotificationSettingsPage from "@/pages/notification-settings";
 
 function Router() {
   const [location] = useLocation();
@@ -55,6 +57,8 @@ function Router() {
         <Route path="/borrower/payments" component={BorrowerPayments} />
         <Route path="/borrower/documents" component={BorrowerDocuments} />
         <Route path="/support" component={SupportPage} />
+        <Route path="/notifications" component={NotificationsPage} />
+        <Route path="/notification-settings" component={NotificationSettingsPage} />
         <Route path="/legal/terms" component={TermsPage} />
         <Route path="/legal/privacy" component={PrivacyPage} />
         <Route path="/legal/personal-data-consent" component={PersonalDataConsentPage} />

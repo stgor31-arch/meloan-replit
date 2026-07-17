@@ -233,3 +233,27 @@ export async function reportLoanDiscrepancy(loanId: string, reason: string) {
   const res = await apiRequest("POST", `/api/loans/${loanId}/report-discrepancy`, { reason });
   return res.json();
 }
+
+export type NotificationSettings = { pushEnabled: boolean; paymentEvents: boolean; loanEvents: boolean; reminders: boolean };
+export async function getNotifications() {
+  const res = await fetch("/api/notifications", { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch notifications");
+  return res.json();
+}
+export async function markNotificationRead(id: string) {
+  const res = await apiRequest("PATCH", `/api/notifications/${id}/read`);
+  return res.json();
+}
+export async function markAllNotificationsRead() {
+  const res = await apiRequest("POST", "/api/notifications/read-all");
+  return res.json();
+}
+export async function getNotificationSettings(): Promise<NotificationSettings> {
+  const res = await fetch("/api/notification-settings", { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch notification settings");
+  return res.json();
+}
+export async function updateNotificationSettings(settings: NotificationSettings) {
+  const res = await apiRequest("PUT", "/api/notification-settings", settings);
+  return res.json();
+}

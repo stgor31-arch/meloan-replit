@@ -246,6 +246,39 @@ export type LoanEvent = typeof loanEvents.$inferSelect;
 export type LoanDiscrepancy = typeof loanDiscrepancies.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
+export const notificationRecipientTypeEnum = pgEnum("notification_recipient_type", ["lender", "borrower"]);
+export const notificationCategoryEnum = pgEnum("notification_category", ["payment", "loan", "reminder"]);
+
+export const notifications = pgTable("notifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recipientType: notificationRecipientTypeEnum("recipient_type").notNull(),
+  recipientId: varchar("recipient_id").notNull(),
+  loanId: varchar("loan_id").references(() => loans.id, { onDelete: "cascade" }),
+  category: notificationCategoryEnum("category").notNull(),
+  eventType: varchar("event_type").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  actionUrl: text("action_url"),
+  dedupeKey: varchar("dedupe_key").unique(),
+  pushDispatchedAt: timestamp("push_dispatched_at"),
+  readAt: timestamp("read_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  index("notifications_recipient_created_idx").on(table.recipientType, table.recipientId, table.createdAt),
+]);
+
+export const notificationPreferences = pgTable("notification_preferences", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recipientType: notificationRecipientTypeEnum("recipient_type").notNull(),
+  recipientId: varchar("recipient_id").notNull(),
+  pushEnabled: integer("push_enabled").notNull().default(0),
+  paymentEvents: integer("payment_events").notNull().default(1),
+  loanEvents: integer("loan_events").notNull().default(1),
+  reminders: integer("reminders").notNull().default(1),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("notification_preferences_recipient_idx").on(table.recipientType, table.recipientId),
+]);
 
 export const pushSubscriptions = pgTable("push_subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -258,5 +291,7 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
 });
 
 export type PushSubscription = typeof pushSubscriptions.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type NotificationPreference = typeof notificationPreferences.$inferSelect;
 
 export * from "./models/auth";

@@ -50,7 +50,7 @@ export async function subscribePush(
 
     const subJson = subscription.toJSON();
 
-    await fetch("/api/push/subscribe", {
+    const response = await fetch("/api/push/subscribe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -64,12 +64,25 @@ export async function subscribePush(
         phone,
       }),
     });
+    if (!response.ok) return false;
 
     return true;
   } catch (err) {
     console.error("Push subscribe error:", err);
     return false;
   }
+}
+
+export async function unsubscribePush(): Promise<boolean> {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return true;
+  const response = await fetch("/api/push/unsubscribe", {
+    method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+    body: JSON.stringify({ endpoint: subscription.endpoint }),
+  });
+  if (!response.ok) return false;
+  return subscription.unsubscribe();
 }
 
 export function isPushSupported(): boolean {

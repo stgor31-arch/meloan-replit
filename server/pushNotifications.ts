@@ -1,8 +1,10 @@
 import webpush from "web-push";
 import { db } from "./db";
-import { pushSubscriptions, scheduleItems, loans, lenderProfiles } from "@shared/schema";
-import { eq, and, lte, gte } from "drizzle-orm";
+import { pushSubscriptions, scheduleItems, loans, lenderProfiles, notifications } from "@shared/schema";
+import { eq, and, isNull } from "drizzle-orm";
 import { format, addDays } from "date-fns";
+import { NotificationService } from "./services/notification-service";
+import { notificationRepository } from "./routes/notifications";
 
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY!;
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -29,56 +31,27 @@ async function sendPush(endpoint: string, p256dh: string, auth: string, payload:
   }
 }
 
-export async function notifyLenderPaymentRequest(loanId: string, amount: number) {
-  const [loan] = await db.select().from(loans).where(eq(loans.id, loanId));
-  if (!loan || !loan.lenderProfileId) return;
-
-  const [profile] = await db.select().from(lenderProfiles).where(eq(lenderProfiles.id, loan.lenderProfileId));
-  if (!profile) return;
-
-  const subs = await db.select().from(pushSubscriptions)
-    .where(and(
-      eq(pushSubscriptions.type, "lender"),
-      eq(pushSubscriptions.userId, profile.userId)
+export const safePushGateway = {
+  async send({ recipientType, recipientId, payload }: { recipientType: "lender" | "borrower"; recipientId: string; payload: object }) {
+    const subscriptions = recipientType === "lender"
+      ? await db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.type, "lender"), eq(pushSubscriptions.userId, recipientId)))
+      : await db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.type, "borrower"), eq(pushSubscriptions.phone, recipientId)));
+    await Promise.all(subscriptions.map((subscription) =>
+      sendPush(subscription.endpoint, subscription.p256dh, subscription.auth, payload),
     ));
+  },
+};
 
-  const payload = {
-    title: "Запрос на оплату",
-    body: `${loan.borrowerName} отправил(а) запрос на ${amount.toLocaleString()} ₽`,
-    url: `/master/loan/${loanId}`,
-  };
+const notificationService = new NotificationService({ repository: notificationRepository, push: safePushGateway });
 
-  for (const sub of subs) {
-    await sendPush(sub.endpoint, sub.p256dh, sub.auth, payload);
-  }
+export async function notifyLenderPaymentRequest(loanId: string, amount: number) {
+  void loanId; void amount;
+  await dispatchPendingPushNotifications();
 }
 
 export async function notifyBorrowerPaymentConfirmed(loanId: string, amount: number) {
-  const [loan] = await db.select().from(loans).where(eq(loans.id, loanId));
-  if (!loan) return;
-
-  const phone = loan.borrowerContact.replace(/\D/g, "");
-  const normalizedPhone = phone.length >= 10 ? phone.slice(-10) : phone;
-
-  const allSubs = await db.select().from(pushSubscriptions)
-    .where(eq(pushSubscriptions.type, "borrower"));
-
-  const matchingSubs = allSubs.filter(sub => {
-    if (!sub.phone) return false;
-    const subDigits = sub.phone.replace(/\D/g, "");
-    const normalized = subDigits.length >= 10 ? subDigits.slice(-10) : subDigits;
-    return normalized === normalizedPhone;
-  });
-
-  const payload = {
-    title: "Платёж подтвержден",
-    body: `Ваш платёж на ${amount.toLocaleString()} ₽ подтверждён кредитором`,
-    url: "/borrower/overview",
-  };
-
-  for (const sub of matchingSubs) {
-    await sendPush(sub.endpoint, sub.p256dh, sub.auth, payload);
-  }
+  void loanId; void amount;
+  await dispatchPendingPushNotifications();
 }
 
 export async function checkUpcomingPayments() {
@@ -97,53 +70,40 @@ export async function checkUpcomingPayments() {
     const phone = loan.borrowerContact.replace(/\D/g, "");
     const normalizedPhone = phone.length >= 10 ? phone.slice(-10) : phone;
 
-    const allSubs = await db.select().from(pushSubscriptions)
-      .where(eq(pushSubscriptions.type, "borrower"));
-
-    const matchingSubs = allSubs.filter(sub => {
-      if (!sub.phone) return false;
-      const subDigits = sub.phone.replace(/\D/g, "");
-      const normalized = subDigits.length >= 10 ? subDigits.slice(-10) : subDigits;
-      return normalized === normalizedPhone;
+    await notificationService.publish({
+      recipientType: "borrower", recipientId: normalizedPhone, loanId: loan.id, category: "reminder", eventType: "payment_due_tomorrow",
+      title: "Завтра платёж", body: `Сумма платежа: ${item.amount.toLocaleString("ru-RU")} ₽`, actionUrl: "/borrower/payments", dedupeKey: `reminder:${item.id}:${tomorrow}:borrower`,
     });
-
-    const payload = {
-      title: "Напоминание о платеже",
-      body: `Завтра платёж ${item.amount.toLocaleString()} ₽ по займу`,
-      url: "/borrower/overview",
-    };
-
-    for (const sub of matchingSubs) {
-      await sendPush(sub.endpoint, sub.p256dh, sub.auth, payload);
-    }
 
     if (loan.lenderProfileId) {
       const [profile] = await db.select().from(lenderProfiles).where(eq(lenderProfiles.id, loan.lenderProfileId));
       if (profile) {
-        const lenderSubs = await db.select().from(pushSubscriptions)
-          .where(and(
-            eq(pushSubscriptions.type, "lender"),
-            eq(pushSubscriptions.userId, profile.userId)
-          ));
-
-        const lenderPayload = {
-          title: "Напоминание о платеже",
-          body: `Завтра ожидается платёж ${item.amount.toLocaleString()} ₽ от ${loan.borrowerName}`,
-          url: `/master/loan/${loan.id}`,
-        };
-
-        for (const sub of lenderSubs) {
-          await sendPush(sub.endpoint, sub.p256dh, sub.auth, lenderPayload);
-        }
+        await notificationService.publish({
+          recipientType: "lender", recipientId: profile.userId, loanId: loan.id, category: "reminder", eventType: "payment_due_tomorrow",
+          title: "Завтра ожидается платёж", body: `${loan.borrowerName}: ${item.amount.toLocaleString("ru-RU")} ₽`, actionUrl: `/master/loan/${loan.id}`, dedupeKey: `reminder:${item.id}:${tomorrow}:lender`,
+        });
       }
     }
   }
 }
 
+export async function dispatchPendingPushNotifications() {
+  const pending = await db.select().from(notifications)
+    .where(isNull(notifications.pushDispatchedAt)).limit(100);
+  for (const notification of pending) {
+    if (!(await notificationRepository.claimPush(notification.id))) continue;
+    await notificationService.deliverPush(notification.recipientType, notification.recipientId, notification.category);
+  }
+}
+
 export function startPaymentReminders() {
   checkUpcomingPayments().catch(err => console.error("Payment reminder check error:", err));
+  dispatchPendingPushNotifications().catch(err => console.error("Push dispatch error:", err));
 
   setInterval(() => {
     checkUpcomingPayments().catch(err => console.error("Payment reminder check error:", err));
   }, 60 * 60 * 1000);
+  setInterval(() => {
+    dispatchPendingPushNotifications().catch(err => console.error("Push dispatch error:", err));
+  }, 60 * 1000);
 }
