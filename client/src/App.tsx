@@ -30,6 +30,8 @@ import ServiceRolePage from "@/pages/legal/service-role";
 import { AnimatePresence } from "framer-motion";
 import NotificationsPage from "@/pages/notifications";
 import NotificationSettingsPage from "@/pages/notification-settings";
+import OfflinePage from "@/pages/offline";
+import { UpdateBanner } from "@/components/product/update-banner";
 
 function Router() {
   const [location] = useLocation();
@@ -39,6 +41,7 @@ function Router() {
       <Switch location={location} key={location}>
         <Route path="/" component={Welcome} />
         <Route path="/login" component={LoginPage} />
+        <Route path="/offline" component={OfflinePage} />
         
         {/* Master (Lender) Routes */}
         <Route path="/master/dashboard" component={MasterDashboard} />
@@ -80,6 +83,7 @@ function App() {
       <TooltipProvider>
         <div className="min-h-screen bg-background font-sans text-foreground">
           <Router />
+          <UpdateBanner />
           <Toaster />
         </div>
       </TooltipProvider>

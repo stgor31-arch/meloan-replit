@@ -85,6 +85,12 @@ export function CreateLoanWizard({
     saveLocalLoanDraft(data, lenderProfileId);
   }, [data, lenderProfileId]);
 
+  useEffect(() => {
+    const preserveDraft = () => saveLocalLoanDraft(data, lenderProfileId);
+    window.addEventListener("meloan:preserve-draft", preserveDraft);
+    return () => window.removeEventListener("meloan:preserve-draft", preserveDraft);
+  }, [data, lenderProfileId]);
+
   const stepIndex = STEP_ORDER.indexOf(step);
 
   const continueFromBorrower = () => {
