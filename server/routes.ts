@@ -30,15 +30,8 @@ import {
 } from "./domain/borrower-session";
 import { hasActiveBorrowerAccess } from "./middleware/borrower-access";
 import { createDatabaseRateLimiter } from "./middleware/db-rate-limit";
-import {
-  acceptLoanIdempotently,
-  LoanAcceptanceConflictError,
-} from "./services/acceptance-service";
-
-const acceptLoanBodySchema = z.object({
-  borrowerPassport: z.string().min(1),
-  borrowerAddress: z.string().min(1),
-});
+import { acceptanceRepository } from "./repositories/acceptance-repository";
+import { registerAcceptanceRoutes } from "./routes/acceptance";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
@@ -167,6 +160,23 @@ export async function registerRoutes(
       limit: 5,
       windowMs: 15 * 60_000,
     }),
+  });
+  registerAcceptanceRoutes(app, {
+    repository: acceptanceRepository,
+    invitations: invitationRepository,
+    requireAuth: isAuthenticated,
+    getUserId,
+    getBorrowerId: (req: any) => req.sessionID,
+    verifyLoanOwner: async (userId, loanId) => {
+      const loan = await storage.getLoan(loanId);
+      if (!loan?.lenderProfileId) return false;
+      const profile = await storage.getLenderProfile(loan.lenderProfileId);
+      return profile?.userId === userId;
+    },
+    hasBorrowerAccess: (req, loanId) =>
+      hasActiveBorrowerAccess(req, loanId, invitationRepository),
+    promoteBorrowerAccess: (req, loanId) =>
+      promoteBorrowerAccess(req as any, loanId),
   });
 
   startPaymentReminders();
@@ -329,40 +339,12 @@ export async function registerRoutes(
     if (!lenderAllowed && !borrowerAllowed) {
       return res.status(404).json({ message: "Not found" });
     }
-    res.json(loan);
+    const disbursements = await storage.getDisbursementsByLoan(loan.id);
+    res.json({ ...loan, disbursements });
   });
 
-  app.post("/api/loans/:id/accept", async (req: any, res) => {
-    try {
-      if (
-        !(await hasActiveBorrowerAccess(
-          req,
-          req.params.id,
-          invitationRepository,
-        ))
-      ) {
-        return res.status(403).json({ message: "Invitation required" });
-      }
-      const parsed = acceptLoanBodySchema.parse(req.body);
-      const loan = await acceptLoanIdempotently(
-        storage,
-        req.params.id,
-        {
-          borrowerPassport: parsed.borrowerPassport,
-          borrowerAddress: parsed.borrowerAddress,
-          signedAt: new Date().toISOString(),
-        },
-        () => promoteBorrowerAccess(req, req.params.id),
-      );
-      const full = await storage.getLoan(loan.id);
-      res.json(full);
-    } catch (error) {
-      if (error instanceof LoanAcceptanceConflictError) {
-        return res.status(409).json({ message: "Loan cannot be accepted" });
-      }
-      console.error("Accept loan error:", error);
-      res.status(400).json({ message: "Unable to accept loan" });
-    }
+  app.post("/api/loans/:id/accept", (_req, res) => {
+    res.status(410).json({ message: "Use the versioned invitation acceptance flow" });
   });
 
   app.post("/api/loans/:id/rate", async (req: any, res) => {

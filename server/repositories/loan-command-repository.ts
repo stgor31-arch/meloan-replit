@@ -4,9 +4,12 @@ import {
   loanDrafts,
   loans,
   scheduleItems,
+  loanVersions,
+  scheduleVersions,
   type InsertScheduleItem,
   type StoredLoanDraft,
 } from "@shared/schema";
+import { createHash } from "node:crypto";
 import { db } from "../db";
 import type { IdempotencyRepository } from "../domain/idempotency";
 import { buildLoanQuote } from "../domain/loan-calculator";
@@ -83,7 +86,7 @@ export const loanCreationRepository: LoanCreationRepository = {
   },
 };
 
-type DatabaseExecutor = Pick<typeof db, "insert">;
+type DatabaseExecutor = Pick<typeof db, "insert" | "update">;
 
 async function createLoanRows(executor: DatabaseExecutor, input: CreateLoanInput) {
   const quote = buildLoanQuote({
@@ -97,7 +100,7 @@ async function createLoanRows(executor: DatabaseExecutor, input: CreateLoanInput
   const [loan] = await executor.insert(loans).values({
     ...input,
     ratePercent: String(input.ratePercent),
-    status: "pending",
+    status: "draft",
     monthlyPayment: quote.regularPaymentMinor,
     totalRepayment: quote.totalRepaymentMinor,
     remainingAmount: input.amount,
@@ -114,7 +117,36 @@ async function createLoanRows(executor: DatabaseExecutor, input: CreateLoanInput
     status: "upcoming",
   }));
   const schedule = await executor.insert(scheduleItems).values(rows).returning();
-  return { ...loan, schedule };
+  const termsJson = {
+    lenderProfileId: input.lenderProfileId,
+    borrowerName: input.borrowerName,
+    borrowerContact: input.borrowerContact,
+    amount: input.amount,
+    termMonths: input.termMonths,
+    ratePercent: input.ratePercent,
+    startDate: input.startDate,
+    frequency: input.frequency,
+    regularPayment: quote.regularPaymentMinor,
+    totalRepayment: quote.totalRepaymentMinor,
+  };
+  const termsHash = createHash("sha256")
+    .update(JSON.stringify(termsJson))
+    .digest("hex");
+  const [version] = await executor.insert(loanVersions).values({
+    loanId: loan.id,
+    version: 1,
+    termsJson,
+    termsHash,
+  }).returning();
+  await executor.insert(scheduleVersions).values({
+    loanVersionId: version.id,
+    scheduleJson: schedule,
+  });
+  await executor
+    .update(loans)
+    .set({ currentVersionId: version.id })
+    .where(eq(loans.id, loan.id));
+  return { ...loan, currentVersionId: version.id, schedule };
 }
 
 export const idempotencyRepository: IdempotencyRepository = {

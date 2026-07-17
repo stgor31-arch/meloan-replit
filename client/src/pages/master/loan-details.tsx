@@ -3,6 +3,7 @@ import { translations } from "@/lib/store";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useRoute } from "wouter";
 import { Calendar, Copy, Check, Bell, Gavel, Star, PartyPopper, Loader2, Send, TrendingDown, Timer, X } from "lucide-react";
 import { useState } from "react";
@@ -11,7 +12,14 @@ import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { getLoan, getPaymentRequests, confirmPayment, rateLoan } from "@/lib/api";
+import {
+  confirmPayment,
+  createDisbursement,
+  createLoanInvitation,
+  getLoan,
+  getPaymentRequests,
+  rateLoan,
+} from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getLoanStatusPresentation } from "@/lib/loan-status";
 
@@ -106,6 +114,8 @@ export default function MasterLoanDetails() {
   const [copied, setCopied] = useState(false);
   const [hoverRating, setHoverRating] = useState(0);
   const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number } | null>(null);
+  const [disbursementMethod, setDisbursementMethod] = useState("СБП");
+  const [disbursementReference, setDisbursementReference] = useState("");
   const t = translations;
 
   const { data: loan, isLoading } = useQuery({
@@ -148,6 +158,20 @@ export default function MasterLoanDetails() {
     },
   });
 
+  const disbursementMutation = useMutation({
+    mutationFn: () => createDisbursement(loanId!, {
+      amount: loan.amount,
+      method: disbursementMethod,
+      reference: disbursementReference,
+      disbursedAt: new Date().toISOString(),
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/loans", loanId] });
+      toast({ title: "Выдача зафиксирована", description: "Ожидаем подтверждение получения заёмщиком." });
+    },
+    onError: () => toast({ title: "Не удалось зафиксировать выдачу", variant: "destructive" }),
+  });
+
   if (isLoading || !loan) {
     return (
       <MobileLayout title={t.loan_details} showBack>
@@ -161,17 +185,22 @@ export default function MasterLoanDetails() {
   const relevantRequests = allRequests.filter((r: any) => r.status === "pending");
   const nextScheduledItem = loan.schedule?.find((s: any) => s.status === "upcoming");
   const statusPresentation = getLoanStatusPresentation(loan.status);
-  const inviteLink = `${window.location.origin}/invite/${loan.id}`;
   const shareText = `Приглашение в Meloan: заём на ${loan.amount.toLocaleString()} ₽. Перейдите по ссылке для подтверждения:`;
 
-  const handleCopyLink = () => {
+  const createFreshInviteLink = async () => {
+    const invitation = await createLoanInvitation(loan.id);
+    return `${window.location.origin}/invite/${invitation.token}`;
+  };
+  const handleCopyLink = async () => {
+    const inviteLink = await createFreshInviteLink();
     navigator.clipboard.writeText(inviteLink);
     setCopied(true);
     toast({ title: t.link_copied });
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const shareViaTelegram = () => {
+  const shareViaTelegram = async () => {
+    const inviteLink = await createFreshInviteLink();
     window.open(`https://t.me/share/url?url=${encodeURIComponent(inviteLink)}&text=${encodeURIComponent(shareText)}`, '_blank');
   };
 
@@ -189,6 +218,23 @@ export default function MasterLoanDetails() {
   return (
     <MobileLayout title={t.loan_details} showBack>
       <div className="space-y-6">
+        {loan.status === "terms_confirmed" && (
+          <Card className="rounded-2xl border-2 border-blue-200 bg-blue-50">
+            <CardContent className="space-y-4 p-5">
+              <div><h3 className="font-semibold">Заёмщик подтвердил условия</h3><p className="mt-1 text-sm text-slate-600">После фактического перевода зафиксируйте выдачу. Займ станет активным только после подтверждения получения.</p></div>
+              <div className="space-y-3">
+                <Input value={disbursementMethod} onChange={(event) => setDisbursementMethod(event.target.value)} placeholder="Способ выдачи" />
+                <Input value={disbursementReference} onChange={(event) => setDisbursementReference(event.target.value)} placeholder="Номер операции или комментарий" />
+              </div>
+              <Button className="w-full" disabled={!disbursementMethod.trim() || disbursementMutation.isPending} onClick={() => disbursementMutation.mutate()}>
+                {disbursementMutation.isPending ? "Сохраняем…" : `Зафиксировать выдачу ${loan.amount.toLocaleString("ru-RU")} ₽`}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+        {loan.status === "awaiting_receipt_confirmation" && (
+          <Card className="rounded-2xl border-amber-200 bg-amber-50"><CardContent className="p-5"><h3 className="font-semibold">Ожидаем подтверждение получения</h3><p className="mt-1 text-sm text-slate-600">Заёмщик должен подтвердить поступление денег в своём кабинете.</p></CardContent></Card>
+        )}
         {loan.status === "closed" && (
             <motion.div
                 initial={{ opacity: 0, y: 20 }}

@@ -11,7 +11,12 @@ import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { getLoan, createPaymentRequest, rateLoan } from "@/lib/api";
+import {
+  confirmDisbursementReceipt,
+  createPaymentRequest,
+  getLoan,
+  rateLoan,
+} from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { subscribePush, isPushSupported, isPushGranted } from "@/lib/pushNotifications";
 import {
@@ -79,6 +84,20 @@ function LoanDetail({ loan, onBack }: { loan: any; onBack: () => void }) {
   const [hoverRating, setHoverRating] = useState(0);
   const { currentBorrowerLoanId } = useStore();
   const statusPresentation = getLoanStatusPresentation(loan.status);
+  const pendingDisbursement = (loan.disbursements ?? []).find(
+    (item: any) => item.status === "pending",
+  );
+
+  const receiptMutation = useMutation({
+    mutationFn: () =>
+      confirmDisbursementReceipt(loan.id, pendingDisbursement.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/loans", loan.id] });
+      toast({ title: "Получение подтверждено", description: "Займ активирован." });
+    },
+    onError: () =>
+      toast({ title: "Не удалось подтвердить получение", variant: "destructive" }),
+  });
 
   const paymentMutation = useMutation({
     mutationFn: (amount: number) => createPaymentRequest({
@@ -120,6 +139,15 @@ function LoanDetail({ loan, onBack }: { loan: any; onBack: () => void }) {
         <ChevronLeft className="w-4 h-4" />
         Все займы
       </Button>
+
+      {loan.status === "awaiting_receipt_confirmation" && pendingDisbursement && (
+        <Card className="rounded-2xl border-2 border-blue-200 bg-blue-50">
+          <CardContent className="space-y-4 p-5">
+            <div><h3 className="font-semibold">Подтвердите получение денег</h3><p className="mt-1 text-sm text-slate-600">Кредитор указал выдачу {pendingDisbursement.amount.toLocaleString("ru-RU")} ₽ способом «{pendingDisbursement.method}».</p></div>
+            <Button className="w-full" disabled={receiptMutation.isPending} onClick={() => receiptMutation.mutate()}>{receiptMutation.isPending ? "Подтверждаем…" : "Деньги получены"}</Button>
+          </CardContent>
+        </Card>
+      )}
 
       {loan.status === "closed" && (
         <motion.div
@@ -201,7 +229,7 @@ function LoanDetail({ loan, onBack }: { loan: any; onBack: () => void }) {
         </CardContent>
       </Card>
 
-      {loan.status !== "closed" && (
+      {(loan.status === "active" || loan.status === "overdue") && (
         <Card className="rounded-2xl border-none shadow-md bg-white p-4 space-y-4">
           <div className="space-y-2">
             <p className="text-sm font-semibold">{t.payment_amount}</p>

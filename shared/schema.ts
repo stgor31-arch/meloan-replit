@@ -10,6 +10,7 @@ export const scheduleStatusEnum = pgEnum("schedule_status", ["upcoming", "paid",
 export const paymentRequestStatusEnum = pgEnum("payment_request_status", ["pending", "confirmed", "rejected"]);
 export const documentVersionStatusEnum = pgEnum("document_version_status", ["draft", "published", "retired"]);
 export const consentSubjectTypeEnum = pgEnum("consent_subject_type", ["user", "borrower"]);
+export const disbursementStatusEnum = pgEnum("disbursement_status", ["pending", "confirmed", "cancelled"]);
 
 export const lenderProfiles = pgTable("lender_profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -46,6 +47,7 @@ export const loans = pgTable("loans", {
   signedAt: text("signed_at"),
   borrowerRating: integer("borrower_rating"),
   lenderRating: integer("lender_rating"),
+  currentVersionId: varchar("current_version_id"),
 });
 
 export const scheduleItems = pgTable("schedule_items", {
@@ -123,6 +125,7 @@ export const idempotencyKeys = pgTable("idempotency_keys", {
 export const loanInvitations = pgTable("loan_invitations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  loanVersionId: varchar("loan_version_id").notNull(),
   tokenHash: varchar("token_hash").notNull(),
   shortCodeHash: varchar("short_code_hash").notNull(),
   expiresAt: timestamp("expires_at").notNull(),
@@ -139,6 +142,49 @@ export const rateLimitBuckets = pgTable("rate_limit_buckets", {
   key: varchar("key").primaryKey(),
   windowStart: timestamp("window_start").notNull(),
   count: integer("count").notNull().default(0),
+});
+
+export const loanVersions = pgTable("loan_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  termsJson: jsonb("terms_json").notNull(),
+  termsHash: varchar("terms_hash").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  supersededAt: timestamp("superseded_at"),
+}, (table) => ({
+  loanVersionUnique: uniqueIndex("loan_versions_loan_version_unique").on(table.loanId, table.version),
+}));
+
+export const scheduleVersions = pgTable("schedule_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanVersionId: varchar("loan_version_id").notNull().references(() => loanVersions.id, { onDelete: "cascade" }),
+  scheduleJson: jsonb("schedule_json").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const loanDocumentSnapshots = pgTable("loan_document_snapshots", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  loanVersionId: varchar("loan_version_id").notNull().references(() => loanVersions.id, { onDelete: "cascade" }),
+  documentVersionId: varchar("document_version_id").notNull().references(() => documentVersions.id),
+  type: varchar("type").notNull(),
+  version: varchar("version").notNull(),
+  contentHash: varchar("content_hash").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const loanDisbursements = pgTable("loan_disbursements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),
+  method: varchar("method").notNull(),
+  reference: text("reference"),
+  status: disbursementStatusEnum("status").notNull().default("pending"),
+  disbursedAt: timestamp("disbursed_at").notNull(),
+  confirmedAt: timestamp("confirmed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
@@ -165,6 +211,10 @@ export type AccountDeletionRequest = typeof accountDeletionRequests.$inferSelect
 export type StoredLoanDraft = typeof loanDrafts.$inferSelect;
 export type StoredIdempotencyKey = typeof idempotencyKeys.$inferSelect;
 export type LoanInvitation = typeof loanInvitations.$inferSelect;
+export type LoanVersion = typeof loanVersions.$inferSelect;
+export type ScheduleVersion = typeof scheduleVersions.$inferSelect;
+export type LoanDocumentSnapshot = typeof loanDocumentSnapshots.$inferSelect;
+export type LoanDisbursement = typeof loanDisbursements.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 

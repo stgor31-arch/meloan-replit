@@ -3,7 +3,7 @@ import {
   type Loan,
   type ScheduleItem, type InsertScheduleItem,
   type PaymentRequest, type InsertPaymentRequest,
-  lenderProfiles, loans, scheduleItems, paymentRequests,
+  lenderProfiles, loans, scheduleItems, paymentRequests, loanDisbursements,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, asc, and } from "drizzle-orm";
@@ -44,6 +44,7 @@ export interface IStorage {
   createPaymentRequest(data: InsertPaymentRequest): Promise<PaymentRequest>;
   getPaymentRequest(id: string): Promise<PaymentRequest | undefined>;
   getPaymentRequestsByLoan(loanId: string): Promise<PaymentRequest[]>;
+  getDisbursementsByLoan(loanId: string): Promise<Record<string, unknown>[]>;
   confirmPayment(
     requestId: string,
     strategy?: OverpaymentStrategy
@@ -297,6 +298,14 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(paymentRequests)
       .where(eq(paymentRequests.loanId, loanId))
       .orderBy(desc(paymentRequests.id));
+  }
+
+  async getDisbursementsByLoan(loanId: string): Promise<Record<string, unknown>[]> {
+    return db
+      .select()
+      .from(loanDisbursements)
+      .where(eq(loanDisbursements.loanId, loanId))
+      .orderBy(desc(loanDisbursements.createdAt));
   }
 
   async confirmPayment(

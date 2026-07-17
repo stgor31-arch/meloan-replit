@@ -14,6 +14,7 @@ import {
 export interface StoredInvitation {
   id: string;
   loanId: string;
+  loanVersionId: string;
   tokenHash: string;
   shortCodeHash: string;
   expiresAt: Date;
@@ -23,13 +24,13 @@ export interface StoredInvitation {
 }
 
 export interface InvitationRepository {
-  create(input: Omit<StoredInvitation, "id" | "createdAt" | "viewedAt" | "revokedAt">): Promise<StoredInvitation>;
+  create(input: Omit<StoredInvitation, "id" | "createdAt" | "viewedAt" | "revokedAt" | "loanVersionId">): Promise<StoredInvitation>;
   findByTokenHash(tokenHash: string): Promise<StoredInvitation | undefined>;
   findById(id: string): Promise<StoredInvitation | undefined>;
   findByPhoneAndCodeHash(phone: string, shortCodeHash: string): Promise<StoredInvitation | undefined>;
   markViewed(id: string, viewedAt: Date): Promise<StoredInvitation | undefined>;
   revoke(id: string, revokedAt: Date): Promise<StoredInvitation | undefined>;
-  getPublicLoan(loanId: string): Promise<Record<string, unknown> | undefined>;
+  getPublicLoan(loanId: string, loanVersionId: string): Promise<Record<string, unknown> | undefined>;
 }
 
 interface InvitationRouteDependencies {
@@ -101,7 +102,10 @@ export function registerInvitationRoutes(
     if (getInvitationAvailability(invitation, now()) !== "active") {
       return res.status(410).json(unavailableBody);
     }
-    const loan = await dependencies.repository.getPublicLoan(invitation.loanId);
+    const loan = await dependencies.repository.getPublicLoan(
+      invitation.loanId,
+      invitation.loanVersionId,
+    );
     if (!loan) return res.status(404).json(unavailableBody);
     dependencies.grantBorrowerAccess(req, invitation.loanId, invitation.id);
     res.json({ invitationId: invitation.id, loan });
@@ -148,7 +152,10 @@ export function registerInvitationRoutes(
       if (getInvitationAvailability(invitation, now()) !== "active") {
         return res.status(410).json(unavailableBody);
       }
-      const loan = await dependencies.repository.getPublicLoan(invitation.loanId);
+      const loan = await dependencies.repository.getPublicLoan(
+        invitation.loanId,
+        invitation.loanVersionId,
+      );
       if (!loan) return res.status(404).json(unavailableBody);
       dependencies.grantBorrowerAccess(req, invitation.loanId, invitation.id);
       res.json({ invitationId: invitation.id, loan });

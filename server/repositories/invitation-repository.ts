@@ -1,5 +1,10 @@
-import { desc, eq } from "drizzle-orm";
-import { loanInvitations, loans } from "@shared/schema";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  documentVersions,
+  loanInvitations,
+  loans,
+  loanVersions,
+} from "@shared/schema";
 import { db } from "../db";
 import { storage } from "../storage";
 import type {
@@ -14,8 +19,31 @@ function normalizePhone(phone: string): string {
 
 export const invitationRepository: InvitationRepository = {
   async create(input) {
-    const [row] = await db.insert(loanInvitations).values(input).returning();
-    return row;
+    return db.transaction(async (tx) => {
+      const [loan] = await tx
+        .select({ currentVersionId: loans.currentVersionId, status: loans.status })
+        .from(loans)
+        .where(eq(loans.id, input.loanId));
+      if (!loan?.currentVersionId) throw new Error("Loan version unavailable");
+      const [transitioned] = await tx
+        .update(loans)
+        .set({ status: "invitation_sent" })
+        .where(and(
+          eq(loans.id, input.loanId),
+          inArray(loans.status, ["draft", "change_requested"]),
+        ))
+        .returning({ id: loans.id });
+      if (!transitioned) throw new Error("Loan cannot be invited");
+      await tx
+        .update(loanInvitations)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(loanInvitations.loanId, input.loanId), isNull(loanInvitations.revokedAt)));
+      const [row] = await tx.insert(loanInvitations).values({
+        ...input,
+        loanVersionId: loan.currentVersionId,
+      }).returning();
+      return row;
+    });
   },
   async findByTokenHash(tokenHash) {
     const [row] = await db
@@ -50,12 +78,20 @@ export const invitationRepository: InvitationRepository = {
     return undefined;
   },
   async markViewed(id, viewedAt) {
-    const [row] = await db
-      .update(loanInvitations)
-      .set({ viewedAt })
-      .where(eq(loanInvitations.id, id))
-      .returning();
-    return row;
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(loanInvitations)
+        .set({ viewedAt })
+        .where(eq(loanInvitations.id, id))
+        .returning();
+      if (row) {
+        await tx
+          .update(loans)
+          .set({ status: "invitation_viewed" })
+          .where(and(eq(loans.id, row.loanId), eq(loans.status, "invitation_sent")));
+      }
+      return row;
+    });
   },
   async revoke(id, revokedAt) {
     const [row] = await db
@@ -65,12 +101,29 @@ export const invitationRepository: InvitationRepository = {
       .returning();
     return row;
   },
-  async getPublicLoan(loanId) {
+  async getPublicLoan(loanId, loanVersionId) {
     const loan = await storage.getLoan(loanId);
     if (!loan) return undefined;
     const lenderProfile = loan.lenderProfileId
       ? await storage.getLenderProfile(loan.lenderProfileId)
       : undefined;
+    if (loan.currentVersionId !== loanVersionId) return undefined;
+    const [loanVersion] = await db
+      .select()
+      .from(loanVersions)
+      .where(and(eq(loanVersions.id, loanVersionId), eq(loanVersions.loanId, loanId)));
+    if (!loanVersion) return undefined;
+    const documents = await db
+      .select({
+        id: documentVersions.id,
+        type: documentVersions.type,
+        version: documentVersions.version,
+        title: documentVersions.title,
+        content: documentVersions.content,
+        contentHash: documentVersions.contentHash,
+      })
+      .from(documentVersions)
+      .where(eq(documentVersions.status, "published"));
     const {
       borrowerPassport: _borrowerPassport,
       borrowerAddress: _borrowerAddress,
@@ -80,6 +133,8 @@ export const invitationRepository: InvitationRepository = {
     } = loan;
     return {
       ...publicLoan,
+      loanVersion,
+      documents,
       lenderProfile: lenderProfile
         ? {
             name: lenderProfile.name,

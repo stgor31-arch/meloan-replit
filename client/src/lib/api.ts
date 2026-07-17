@@ -106,6 +106,64 @@ export async function lookupInvitationCode(phone: string, code: string) {
   return res.json();
 }
 
+export async function acceptInvitationTerms(
+  token: string,
+  data: {
+    loanVersionId: string;
+    borrowerPassport: string;
+    borrowerAddress: string;
+    acceptedDocumentVersionIds: string[];
+  },
+) {
+  const res = await apiRequest(
+    "POST",
+    `/api/invitations/${encodeURIComponent(token)}/accept`,
+    data,
+  );
+  return res.json();
+}
+
+export async function requestInvitationChange(token: string, reason: string) {
+  const res = await apiRequest(
+    "POST",
+    `/api/invitations/${encodeURIComponent(token)}/request-change`,
+    { reason },
+  );
+  return res.json();
+}
+
+export async function rejectInvitation(token: string, reason?: string) {
+  const res = await apiRequest(
+    "POST",
+    `/api/invitations/${encodeURIComponent(token)}/reject`,
+    { reason },
+  );
+  return res.json();
+}
+
+export async function createDisbursement(
+  loanId: string,
+  data: { amount: number; method: string; reference: string; disbursedAt: string },
+) {
+  const res = await apiRequest(
+    "POST",
+    `/api/loans/${loanId}/disbursements`,
+    data,
+  );
+  return res.json();
+}
+
+export async function confirmDisbursementReceipt(
+  loanId: string,
+  disbursementId: string,
+) {
+  const res = await apiRequest(
+    "POST",
+    `/api/loans/${loanId}/disbursements/${disbursementId}/confirm-receipt`,
+  );
+  return res.json();
+}
+
 export async function getLoans() {
   const res = await fetch("/api/loans", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch loans");
@@ -115,11 +173,6 @@ export async function getLoans() {
 export async function getLoan(id: string) {
   const res = await fetch(`/api/loans/${id}`);
   if (!res.ok) return null;
-  return res.json();
-}
-
-export async function acceptLoan(id: string, data: { borrowerPassport: string; borrowerAddress: string }) {
-  const res = await apiRequest("POST", `/api/loans/${id}/accept`, data);
   return res.json();
 }
 
