@@ -18,6 +18,7 @@ import {
   createLoanInvitation,
   getLoan,
   getPaymentRequests,
+  previewPayment,
   rateLoan,
 } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -29,12 +30,15 @@ interface StrategySheetProps {
   reqId: string;
   reqAmount: number;
   scheduledAmount: number;
-  onConfirm: (strategy: OverpaymentStrategy) => void;
+  selectedStrategy?: OverpaymentStrategy;
+  preview?: any;
+  onPreview: (strategy: OverpaymentStrategy) => void;
+  onConfirm: () => void;
   onClose: () => void;
   isPending: boolean;
 }
 
-function OverpaymentStrategySheet({ reqId, reqAmount, scheduledAmount, onConfirm, onClose, isPending }: StrategySheetProps) {
+function OverpaymentStrategySheet({ reqAmount, scheduledAmount, selectedStrategy, preview, onPreview, onConfirm, onClose, isPending }: StrategySheetProps) {
   const overpaid = reqAmount - scheduledAmount;
 
   return (
@@ -69,7 +73,7 @@ function OverpaymentStrategySheet({ reqId, reqAmount, scheduledAmount, onConfirm
           <button
             data-testid="button-strategy-reduce-term"
             disabled={isPending}
-            onClick={() => onConfirm("reduce_term")}
+            onClick={() => onPreview("reduce_term")}
             className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-primary bg-primary/5 hover:bg-primary/10 transition-colors text-left disabled:opacity-50"
           >
             <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
@@ -84,7 +88,7 @@ function OverpaymentStrategySheet({ reqId, reqAmount, scheduledAmount, onConfirm
           <button
             data-testid="button-strategy-reduce-payment"
             disabled={isPending}
-            onClick={() => onConfirm("reduce_payment")}
+            onClick={() => onPreview("reduce_payment")}
             className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-border hover:border-gray-300 hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
           >
             <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
@@ -96,6 +100,8 @@ function OverpaymentStrategySheet({ reqId, reqAmount, scheduledAmount, onConfirm
             </div>
           </button>
         </div>
+
+        {preview && <div className="rounded-2xl bg-slate-50 p-4 text-sm space-y-2"><h4 className="font-bold">Предварительный расчёт</h4><div className="grid grid-cols-2 gap-2"><span>Срок: {preview.oldTerm} → <strong>{preview.newTerm}</strong></span><span>Платёж: {preview.oldRegularPayment.toLocaleString()} → <strong>{preview.newRegularPayment.toLocaleString()} ₽</strong></span><span className="col-span-2">Экономия процентов: <strong>{preview.interestSavings.toLocaleString()} ₽</strong></span></div><Button className="w-full" disabled={!selectedStrategy || isPending} onClick={onConfirm}>Подтвердить платёж и новый график</Button></div>}
 
         {isPending && (
           <div className="flex justify-center pt-2">
@@ -113,7 +119,8 @@ export default function MasterLoanDetails() {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   const [hoverRating, setHoverRating] = useState(0);
-  const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number } | null>(null);
+  const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number; strategy?: OverpaymentStrategy; preview?: any } | null>(null);
+  const [confirmedAmounts, setConfirmedAmounts] = useState<Record<string, string>>({});
   const [disbursementMethod, setDisbursementMethod] = useState("СБП");
   const [disbursementReference, setDisbursementReference] = useState("");
   const t = translations;
@@ -133,8 +140,8 @@ export default function MasterLoanDetails() {
   });
 
   const confirmMutation = useMutation({
-    mutationFn: ({ requestId, strategy }: { requestId: string; strategy?: OverpaymentStrategy }) =>
-      confirmPayment(requestId, strategy),
+    mutationFn: ({ requestId, amount, strategy }: { requestId: string; amount: number; strategy?: OverpaymentStrategy }) =>
+      confirmPayment(requestId, { amountMinor: amount, paidAt: new Date().toISOString().slice(0, 10), strategy }),
     onSuccess: () => {
       setStrategySheet(null);
       queryClient.invalidateQueries({ queryKey: ["/api/loans", loanId] });
@@ -145,6 +152,12 @@ export default function MasterLoanDetails() {
     onError: (error: any) => {
       toast({ title: "Ошибка", description: error.message, variant: "destructive" });
     },
+  });
+
+  const previewMutation = useMutation({
+    mutationFn: ({ requestId, amount, strategy }: { requestId: string; amount: number; strategy: OverpaymentStrategy }) => previewPayment(requestId, { amountMinor: amount, paidAt: new Date().toISOString().slice(0, 10), strategy }),
+    onSuccess: (preview, variables) => setStrategySheet((current) => current ? { ...current, strategy: variables.strategy, preview } : current),
+    onError: () => toast({ title: "Не удалось построить расчёт", variant: "destructive" }),
   });
 
   const rateMutation = useMutation({
@@ -205,13 +218,14 @@ export default function MasterLoanDetails() {
   };
 
   const handleConfirmClick = (req: any) => {
+    const confirmedAmount = Number(confirmedAmounts[req.id] ?? req.amount);
     const scheduledAmount = nextScheduledItem?.amount ?? 0;
-    const isOverpayment = req.amount > scheduledAmount && scheduledAmount > 0;
+    const isOverpayment = confirmedAmount > scheduledAmount && scheduledAmount > 0;
 
     if (isOverpayment && loan.frequency !== "once") {
-      setStrategySheet({ reqId: req.id, reqAmount: req.amount, scheduledAmount });
+      setStrategySheet({ reqId: req.id, reqAmount: confirmedAmount, scheduledAmount });
     } else {
-      confirmMutation.mutate({ requestId: req.id });
+      confirmMutation.mutate({ requestId: req.id, amount: confirmedAmount });
     }
   };
 
@@ -276,7 +290,8 @@ export default function MasterLoanDetails() {
 
         {relevantRequests.map((req: any) => {
           const scheduledAmount = nextScheduledItem?.amount ?? 0;
-          const isOverpayment = req.amount > scheduledAmount && scheduledAmount > 0 && loan.frequency !== "once";
+          const confirmedAmount = Number(confirmedAmounts[req.id] ?? req.amount);
+          const isOverpayment = confirmedAmount > scheduledAmount && scheduledAmount > 0 && loan.frequency !== "once";
 
           return (
             <Card key={req.id} className={cn(
@@ -306,7 +321,7 @@ export default function MasterLoanDetails() {
                           "rounded-xl shadow-lg",
                           isOverpayment && "bg-orange-500 hover:bg-orange-600"
                         )}
-                        disabled={confirmMutation.isPending}
+                        disabled={confirmMutation.isPending || confirmedAmount <= 0}
                       >
                         {confirmMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : t.confirm}
                       </Button>
@@ -318,9 +333,10 @@ export default function MasterLoanDetails() {
                     </TooltipContent>
                   </Tooltip>
                 </div>
+                <div className="mb-3"><label className="mb-1 block text-xs font-medium text-slate-600">Фактически получено, ₽</label><Input type="number" min="1" value={confirmedAmounts[req.id] ?? String(req.amount)} onChange={(event) => setConfirmedAmounts((current) => ({ ...current, [req.id]: event.target.value }))} /></div>
                 {isOverpayment && (
                   <p className="text-xs text-orange-600/80 bg-orange-100 rounded-xl px-3 py-1.5">
-                    Плановый платёж: {scheduledAmount.toLocaleString()} ₽ · Переплата: +{(req.amount - scheduledAmount).toLocaleString()} ₽
+                    Плановый платёж: {scheduledAmount.toLocaleString()} ₽ · Переплата: +{(confirmedAmount - scheduledAmount).toLocaleString()} ₽
                   </p>
                 )}
               </CardContent>
@@ -450,9 +466,12 @@ export default function MasterLoanDetails() {
             reqId={strategySheet.reqId}
             reqAmount={strategySheet.reqAmount}
             scheduledAmount={strategySheet.scheduledAmount}
-            onConfirm={(strategy) => confirmMutation.mutate({ requestId: strategySheet.reqId, strategy })}
+            selectedStrategy={strategySheet.strategy}
+            preview={strategySheet.preview}
+            onPreview={(strategy) => previewMutation.mutate({ requestId: strategySheet.reqId, amount: strategySheet.reqAmount, strategy })}
+            onConfirm={() => confirmMutation.mutate({ requestId: strategySheet.reqId, amount: strategySheet.reqAmount, strategy: strategySheet.strategy })}
             onClose={() => setStrategySheet(null)}
-            isPending={confirmMutation.isPending}
+            isPending={confirmMutation.isPending || previewMutation.isPending}
           />
         )}
       </AnimatePresence>

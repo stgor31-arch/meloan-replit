@@ -6,7 +6,7 @@ import { pushSubscriptions } from "@shared/schema";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
-import { notifyLenderPaymentRequest, notifyBorrowerPaymentConfirmed, startPaymentReminders } from "./pushNotifications";
+import { notifyBorrowerPaymentConfirmed, notifyLenderPaymentRequest, startPaymentReminders } from "./pushNotifications";
 import { verifyTelegramAuth, checkAuthDate, upsertTelegramUser } from "./telegramAuth";
 import { registerOAuthProviderRoutes, loginWithRegeneratedSession } from "./oauthProviders";
 import { registerDocumentRoutes } from "./routes/documents";
@@ -33,16 +33,13 @@ import { createDatabaseRateLimiter } from "./middleware/db-rate-limit";
 import { acceptanceRepository } from "./repositories/acceptance-repository";
 import { registerAcceptanceRoutes } from "./routes/acceptance";
 import { registerDashboardRoutes } from "./routes/dashboard";
+import { registerPaymentRoutes } from "./routes/payments";
+import { paymentRepository } from "./repositories/payment-repository";
+import { PaymentService } from "./services/payment-service";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
   stars: z.number().int().min(1).max(5),
-});
-
-const paymentRequestBodySchema = z.object({
-  loanId: z.string().min(1),
-  amount: z.number().positive(),
-  timestamp: z.string().min(1),
 });
 
 const pushSubscribeSchema = z.object({
@@ -189,6 +186,25 @@ export async function registerRoutes(
     getBorrowerLoan: (accessToken) => storage.getLoan(accessToken),
     hasBorrowerAccess: (req, loanId) =>
       hasActiveBorrowerAccess(req, loanId, invitationRepository),
+  });
+  registerPaymentRoutes(app, {
+    service: new PaymentService(paymentRepository),
+    repository: paymentRepository,
+    requireAuth: isAuthenticated,
+    getUserId,
+    verifyLoanOwner: async (userId, loanId) => {
+      const loan = await storage.getLoan(loanId);
+      if (!loan?.lenderProfileId) return false;
+      const profile = await storage.getLenderProfile(loan.lenderProfileId);
+      return profile?.userId === userId;
+    },
+    hasBorrowerAccess: (req, loanId) => hasActiveBorrowerAccess(req, loanId, invitationRepository),
+    getRequestLoanId: async (requestId) => {
+      try { return (await paymentRepository.getContext(requestId)).request.loanId; }
+      catch { return undefined; }
+    },
+    onReported: (loanId, amount) => { void notifyLenderPaymentRequest(loanId, amount); },
+    onConfirmed: (loanId, amount) => { void notifyBorrowerPaymentConfirmed(loanId, amount); },
   });
 
   startPaymentReminders();
@@ -380,29 +396,6 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/payment-requests", async (req: any, res) => {
-    try {
-      const parsed = paymentRequestBodySchema.parse(req.body);
-      if (
-        !(await hasActiveBorrowerAccess(
-          req,
-          parsed.loanId,
-          invitationRepository,
-        ))
-      ) {
-        return res.status(403).json({ message: "Invitation required" });
-      }
-      const request = await storage.createPaymentRequest(parsed);
-      notifyLenderPaymentRequest(parsed.loanId, parsed.amount).catch(err =>
-        console.error("Push notify lender error:", err)
-      );
-      res.json(request);
-    } catch (error) {
-      console.error("Create payment request error:", error);
-      res.status(400).json({ message: "Unable to create payment request" });
-    }
-  });
-
   app.get("/api/payment-requests/:loanId", async (req: any, res) => {
     const allowed =
       (await hasActiveBorrowerAccess(
@@ -413,34 +406,6 @@ export async function registerRoutes(
     if (!allowed) return res.status(403).json({ message: "Forbidden" });
     const requests = await storage.getPaymentRequestsByLoan(req.params.loanId);
     res.json(requests);
-  });
-
-  app.post("/api/payment-requests/:id/confirm", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = getUserId(req);
-      const profile = await storage.getLenderProfileByUserId(userId);
-      if (!profile) return res.status(403).json({ message: "Forbidden" });
-
-      const paymentRequest = await storage.getPaymentRequest(req.params.id);
-      if (!paymentRequest) return res.status(404).json({ message: "Not found" });
-      const requestedLoan = await storage.getLoan(paymentRequest.loanId);
-      if (!requestedLoan || requestedLoan.lenderProfileId !== profile.id) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
-
-      const strategy = req.body?.strategy === "reduce_term" ? "reduce_term" : "reduce_payment";
-      const result = await storage.confirmPayment(req.params.id, strategy);
-      if (!result) return res.status(404).json({ message: "Not found" });
-
-      notifyBorrowerPaymentConfirmed(result.loan.id, result.request.amount).catch(err =>
-        console.error("Push notify borrower error:", err)
-      );
-
-      res.json(result);
-    } catch (error) {
-      console.error("Confirm payment error:", error);
-      res.status(400).json({ message: "Unable to confirm payment" });
-    }
   });
 
   return httpServer;

@@ -193,8 +193,14 @@ export async function rateLoan(id: string, type: "borrower" | "lender", stars: n
   return res.json();
 }
 
-export async function createPaymentRequest(data: { loanId: string; amount: number; timestamp: string }) {
-  const res = await apiRequest("POST", "/api/payment-requests", data);
+export async function createPaymentRequest(data: { loanId: string; amount: number; timestamp?: string; reportedAt?: string; paymentMethod?: string; comment?: string; evidenceUrl?: string }) {
+  const res = await apiRequest("POST", `/api/loans/${data.loanId}/payment-requests`, {
+    amount: data.amount,
+    reportedAt: data.reportedAt ?? data.timestamp ?? new Date().toISOString(),
+    paymentMethod: data.paymentMethod ?? "other",
+    comment: data.comment,
+    evidenceUrl: data.evidenceUrl,
+  });
   return res.json();
 }
 
@@ -204,7 +210,12 @@ export async function getPaymentRequests(loanId: string) {
   return res.json();
 }
 
-export async function confirmPayment(requestId: string, strategy?: "reduce_term" | "reduce_payment") {
-  const res = await apiRequest("POST", `/api/payment-requests/${requestId}/confirm`, strategy ? { strategy } : undefined);
+export async function previewPayment(requestId: string, data: { amountMinor: number; paidAt: string; strategy?: "reduce_term" | "reduce_payment" }) {
+  const res = await apiRequest("POST", `/api/payment-requests/${requestId}/preview`, data);
+  return res.json();
+}
+
+export async function confirmPayment(requestId: string, data: { amountMinor: number; paidAt: string; strategy?: "reduce_term" | "reduce_payment" }) {
+  const res = await apiRequest("POST", `/api/payment-requests/${requestId}/confirm`, data);
   return res.json();
 }

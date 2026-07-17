@@ -7,7 +7,7 @@ import { LOAN_STATUSES } from "./loan-status";
 export const loanStatusEnum = pgEnum("loan_status", LOAN_STATUSES);
 export const paymentFrequencyEnum = pgEnum("payment_frequency", ["once", "monthly", "weekly", "daily"]);
 export const scheduleStatusEnum = pgEnum("schedule_status", ["upcoming", "paid", "overdue"]);
-export const paymentRequestStatusEnum = pgEnum("payment_request_status", ["pending", "confirmed", "rejected"]);
+export const paymentRequestStatusEnum = pgEnum("payment_request_status", ["pending", "confirmed", "rejected", "disputed"]);
 export const documentVersionStatusEnum = pgEnum("document_version_status", ["draft", "published", "retired"]);
 export const consentSubjectTypeEnum = pgEnum("consent_subject_type", ["user", "borrower"]);
 export const disbursementStatusEnum = pgEnum("disbursement_status", ["pending", "confirmed", "cancelled"]);
@@ -70,6 +70,15 @@ export const paymentRequests = pgTable("payment_requests", {
   amount: integer("amount").notNull(),
   status: paymentRequestStatusEnum("status").notNull().default("pending"),
   timestamp: text("timestamp").notNull(),
+  reportedAt: timestamp("reported_at").notNull().defaultNow(),
+  paymentMethod: varchar("payment_method").notNull().default("other"),
+  comment: text("comment"),
+  evidenceUrl: text("evidence_url"),
+  confirmedAmount: integer("confirmed_amount"),
+  confirmedAt: timestamp("confirmed_at"),
+  rejectionReason: text("rejection_reason"),
+  disputeReason: text("dispute_reason"),
+  strategy: varchar("strategy"),
 });
 
 export const documentVersions = pgTable("document_versions", {
@@ -187,6 +196,14 @@ export const loanDisbursements = pgTable("loan_disbursements", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const loanEvents = pgTable("loan_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+  type: varchar("type").notNull(),
+  data: jsonb("data").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const insertLenderProfileSchema = createInsertSchema(lenderProfiles).omit({ id: true, userId: true });
 export type InsertLenderProfile = z.infer<typeof insertLenderProfileSchema>;
 export type LenderProfile = typeof lenderProfiles.$inferSelect;
@@ -215,6 +232,7 @@ export type LoanVersion = typeof loanVersions.$inferSelect;
 export type ScheduleVersion = typeof scheduleVersions.$inferSelect;
 export type LoanDocumentSnapshot = typeof loanDocumentSnapshots.$inferSelect;
 export type LoanDisbursement = typeof loanDisbursements.$inferSelect;
+export type LoanEvent = typeof loanEvents.$inferSelect;
 
 export const pushSubscriptionTypeEnum = pgEnum("push_sub_type", ["lender", "borrower"]);
 
