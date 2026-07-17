@@ -2,7 +2,7 @@ import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
-import { pushSubscriptions } from "@shared/schema";
+import { planInterests, pushSubscriptions } from "@shared/schema";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -42,6 +42,7 @@ import { ClosureService } from "./services/closure-service";
 import { auditRepository, closureRepository, overdueRepository } from "./repositories/lifecycle-repository";
 import { startOverdueProjectionJob } from "./services/overdue-service";
 import { registerNotificationRoutes } from "./routes/notifications";
+import { registerPlanRoutes } from "./routes/plans";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
@@ -111,6 +112,22 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   registerOAuthProviderRoutes(app);
+  registerPlanRoutes(app, {
+    repository: {
+      async recordInterest(userId, planCode) {
+        const [row] = await db.insert(planInterests).values({ userId, planCode }).onConflictDoNothing().returning();
+        return row ?? { userId, planCode };
+      },
+    },
+    requireAuth: isAuthenticated,
+    getUserId,
+    getActiveLoanCount: async (userId) => {
+      const profile = await storage.getLenderProfileByUserId(userId);
+      if (!profile) return 0;
+      const userLoans = await storage.getLoansByLender(profile.id);
+      return userLoans.filter((loan) => !["closed", "cancelled", "rejected"].includes(loan.status)).length;
+    },
+  });
   registerNotificationRoutes(app, async (req: any) => {
     if (req.isAuthenticated?.()) return { type: "lender", id: getUserId(req) };
     const loanIds: string[] = [];

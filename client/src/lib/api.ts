@@ -257,3 +257,18 @@ export async function updateNotificationSettings(settings: NotificationSettings)
   const res = await apiRequest("PUT", "/api/notification-settings", settings);
   return res.json();
 }
+
+export async function getPlans() {
+  const res = await fetch("/api/plans", { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch plans");
+  return res.json();
+}
+export async function getPlanUsage() {
+  const res = await fetch("/api/account/plan-usage", { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch plan usage");
+  return res.json();
+}
+export async function recordPlanInterest(planCode: "expert" | "pro") {
+  const res = await apiRequest("POST", "/api/plans/interest", { planCode });
+  return res.json();
+}

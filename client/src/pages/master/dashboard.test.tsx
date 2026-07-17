@@ -30,4 +30,15 @@ describe("lender dashboard", () => {
     }} onCreate={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Создать первый займ" })).toBeInTheDocument();
   });
+
+  it("shows future plan discovery only after portfolio value", () => {
+    render(<LenderDashboardContent projection={{
+      requiredActions: [], upcomingPayments: [], activeLoans: [{ id: "loan-1", borrowerName: "Иван", amount: 10_000, remainingAmount: 8_000 }],
+      summary: { totalOutstanding: 8_000, activeCount: 2, overdueCount: 0 },
+    }} onCreate={vi.fn()} planUsage={{ activeLoans: 2, indicativeLimit: 2, enforcementEnabled: false }} />);
+    const portfolio = screen.getByText("Портфель");
+    const plans = screen.getByText("Вы используете Free активно");
+    expect(portfolio.compareDocumentPosition(plans) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Все займы" })).toBeEnabled();
+  });
 });

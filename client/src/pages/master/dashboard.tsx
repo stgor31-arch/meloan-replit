@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import { getLenderDashboard, getMyProfile } from "@/lib/api";
+import { getLenderDashboard, getMyProfile, getPlanUsage } from "@/lib/api";
 
 export interface LenderDashboardProjection {
   requiredActions: Array<{ id: string; loanId: string; title: string; description: string; href: string }>;
@@ -16,7 +16,7 @@ export interface LenderDashboardProjection {
   summary: { totalOutstanding: number; activeCount: number; overdueCount: number };
 }
 
-export function LenderDashboardContent({ projection, onCreate }: { projection: LenderDashboardProjection; onCreate(): void }) {
+export function LenderDashboardContent({ projection, onCreate, planUsage }: { projection: LenderDashboardProjection; onCreate(): void; planUsage?: { activeLoans: number; indicativeLimit: number; enforcementEnabled: boolean } }) {
   const [, setLocation] = useLocation();
   return (
     <div className="space-y-6">
@@ -48,6 +48,7 @@ export function LenderDashboardContent({ projection, onCreate }: { projection: L
       </section>
 
       {projection.upcomingPayments.length > 0 && <section className="space-y-2"><h2 className="text-lg font-bold">Ближайшие платежи</h2>{projection.upcomingPayments.slice(0, 3).map((payment) => <div key={`${payment.loanId}:${payment.id}`} className="flex justify-between rounded-xl bg-white p-3 text-sm"><span>{payment.borrowerName} · {new Date(payment.date).toLocaleDateString("ru-RU")}</span><strong>{payment.amount.toLocaleString("ru-RU")} ₽</strong></div>)}</section>}
+      {planUsage && planUsage.activeLoans >= planUsage.indicativeLimit && <section className="rounded-2xl border bg-white p-4"><p className="font-semibold">Вы используете Free активно</p><p className="mt-1 text-sm text-muted-foreground">Ориентир Free достигнут, но функции не ограничены. Платные тарифы пока не подключаются.</p><Button variant="link" className="mt-2 h-auto p-0" onClick={() => setLocation("/master/plans")}>Узнать о будущих тарифах</Button></section>}
     </div>
   );
 }
@@ -59,10 +60,11 @@ export default function MasterDashboard() {
   useEffect(() => { if (!authLoading && !isAuthenticated) window.location.href = "/login"; }, [authLoading, isAuthenticated]);
   const { data: profile } = useQuery({ queryKey: ["/api/my-profile"], queryFn: getMyProfile, enabled: isAuthenticated });
   const { data, isLoading } = useQuery({ queryKey: ["/api/dashboard/lender"], queryFn: getLenderDashboard, enabled: isAuthenticated });
+  const { data: planUsage } = useQuery({ queryKey: ["/api/account/plan-usage"], queryFn: getPlanUsage, enabled: isAuthenticated });
   const create = () => {
     if (!profile) { toast({ title: "Сначала заполните профиль", description: "Данные кредитора нужны для документов.", variant: "destructive" }); setLocation("/master/profile"); return; }
     setLocation("/master/create-loan");
   };
   if (authLoading || isLoading || !data) return <MobileLayout title="Обзор"><div className="flex h-[50vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div></MobileLayout>;
-  return <MobileLayout title="Обзор"><LenderDashboardContent projection={data} onCreate={create} /></MobileLayout>;
+  return <MobileLayout title="Обзор"><LenderDashboardContent projection={data} onCreate={create} planUsage={planUsage} /></MobileLayout>;
 }

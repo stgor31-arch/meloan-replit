@@ -280,6 +280,15 @@ export const notificationPreferences = pgTable("notification_preferences", {
   uniqueIndex("notification_preferences_recipient_idx").on(table.recipientType, table.recipientId),
 ]);
 
+export const planInterests = pgTable("plan_interests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  planCode: varchar("plan_code").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("plan_interests_user_plan_idx").on(table.userId, table.planCode),
+]);
+
 export const pushSubscriptions = pgTable("push_subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   endpoint: text("endpoint").notNull().unique(),
@@ -293,5 +302,6 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
 export type PushSubscription = typeof pushSubscriptions.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type NotificationPreference = typeof notificationPreferences.$inferSelect;
+export type PlanInterest = typeof planInterests.$inferSelect;
 
 export * from "./models/auth";
