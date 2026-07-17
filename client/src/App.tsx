@@ -9,9 +9,14 @@ import MasterDashboard from "@/pages/master/dashboard";
 import MasterCreateLoan from "@/pages/master/create-loan";
 import MasterProfile from "@/pages/master/profile";
 import MasterLoanDetails from "@/pages/master/loan-details";
+import MasterLoans from "@/pages/master/loans";
+import MasterDocuments from "@/pages/master/documents";
+import MasterSettings from "@/pages/master/settings";
 import BorrowerLogin from "@/pages/borrower/login";
 import BorrowerInvite from "@/pages/borrower/invite";
-import BorrowerDashboard from "@/pages/borrower/dashboard";
+import BorrowerOverview from "@/pages/borrower/overview";
+import BorrowerPayments from "@/pages/borrower/payments";
+import BorrowerDocuments from "@/pages/borrower/documents";
 import LoginPage from "@/pages/login";
 import SupportPage from "@/pages/support";
 import TermsPage from "@/pages/legal/terms";
@@ -38,11 +43,17 @@ function Router() {
         <Route path="/master/create-loan" component={MasterCreateLoan} />
         <Route path="/master/profile" component={MasterProfile} />
         <Route path="/master/loan/:id" component={MasterLoanDetails} />
+        <Route path="/master/loans" component={MasterLoans} />
+        <Route path="/master/documents" component={MasterDocuments} />
+        <Route path="/master/settings" component={MasterSettings} />
         
         {/* Borrower Routes */}
         <Route path="/borrower/login" component={BorrowerLogin} />
         <Route path="/invite/:id" component={BorrowerInvite} />
-        <Route path="/borrower/dashboard" component={BorrowerDashboard} />
+        <Route path="/borrower/dashboard" component={BorrowerOverview} />
+        <Route path="/borrower/overview" component={BorrowerOverview} />
+        <Route path="/borrower/payments" component={BorrowerPayments} />
+        <Route path="/borrower/documents" component={BorrowerDocuments} />
         <Route path="/support" component={SupportPage} />
         <Route path="/legal/terms" component={TermsPage} />
         <Route path="/legal/privacy" component={PrivacyPage} />

@@ -73,7 +73,7 @@ export async function notifyBorrowerPaymentConfirmed(loanId: string, amount: num
   const payload = {
     title: "Платёж подтвержден",
     body: `Ваш платёж на ${amount.toLocaleString()} ₽ подтверждён кредитором`,
-    url: "/borrower/dashboard",
+    url: "/borrower/overview",
   };
 
   for (const sub of matchingSubs) {
@@ -110,7 +110,7 @@ export async function checkUpcomingPayments() {
     const payload = {
       title: "Напоминание о платеже",
       body: `Завтра платёж ${item.amount.toLocaleString()} ₽ по займу`,
-      url: "/borrower/dashboard",
+      url: "/borrower/overview",
     };
 
     for (const sub of matchingSubs) {

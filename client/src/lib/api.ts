@@ -170,6 +170,18 @@ export async function getLoans() {
   return res.json();
 }
 
+export async function getLenderDashboard() {
+  const res = await fetch("/api/dashboard/lender", { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch lender dashboard");
+  return res.json();
+}
+
+export async function getBorrowerDashboard(accessToken: string) {
+  const res = await fetch(`/api/dashboard/borrower/${encodeURIComponent(accessToken)}`, { credentials: "include" });
+  if (!res.ok) throw new Error("Failed to fetch borrower dashboard");
+  return res.json();
+}
+
 export async function getLoan(id: string) {
   const res = await fetch(`/api/loans/${id}`);
   if (!res.ok) return null;

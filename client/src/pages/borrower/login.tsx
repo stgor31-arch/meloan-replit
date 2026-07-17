@@ -12,7 +12,7 @@ import { useState } from "react";
 import { lookupInvitationCode } from "@/lib/api";
 
 export default function BorrowerLogin() {
-  const { setBorrowerPhone, setCurrentBorrowerLoanId } = useStore();
+  const { setBorrowerPhone, setCurrentBorrowerLoanId, setCurrentUser } = useStore();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const t = translations;
@@ -31,7 +31,8 @@ export default function BorrowerLogin() {
       const result = await lookupInvitationCode(data.phone, data.code);
       setBorrowerPhone(data.phone);
       setCurrentBorrowerLoanId(result.loan.id);
-      setLocation("/borrower/dashboard");
+      setCurrentUser("borrower");
+      setLocation("/borrower/overview");
     } catch {
       toast({
         variant: "destructive",

@@ -32,6 +32,7 @@ import { hasActiveBorrowerAccess } from "./middleware/borrower-access";
 import { createDatabaseRateLimiter } from "./middleware/db-rate-limit";
 import { acceptanceRepository } from "./repositories/acceptance-repository";
 import { registerAcceptanceRoutes } from "./routes/acceptance";
+import { registerDashboardRoutes } from "./routes/dashboard";
 
 const rateLoanBodySchema = z.object({
   type: z.enum(["borrower", "lender"]),
@@ -177,6 +178,17 @@ export async function registerRoutes(
       hasActiveBorrowerAccess(req, loanId, invitationRepository),
     promoteBorrowerAccess: (req, loanId) =>
       promoteBorrowerAccess(req as any, loanId),
+  });
+  registerDashboardRoutes(app, {
+    requireAuth: isAuthenticated,
+    getUserId,
+    getLenderLoans: async (userId) => {
+      const profile = await storage.getLenderProfileByUserId(userId);
+      return profile ? storage.getLoansByLender(profile.id) : [];
+    },
+    getBorrowerLoan: (accessToken) => storage.getLoan(accessToken),
+    hasBorrowerAccess: (req, loanId) =>
+      hasActiveBorrowerAccess(req, loanId, invitationRepository),
   });
 
   startPaymentReminders();

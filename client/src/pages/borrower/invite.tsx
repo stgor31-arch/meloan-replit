@@ -25,7 +25,7 @@ export default function BorrowerInvite() {
   const token = params?.token;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { setCurrentBorrowerLoanId } = useStore();
+  const { setCurrentBorrowerLoanId, setCurrentUser } = useStore();
   const [step, setStep] = useState<Step>("terms");
   const [acceptedDocumentIds, setAcceptedDocumentIds] = useState<string[]>([]);
 
@@ -49,11 +49,12 @@ export default function BorrowerInvite() {
       }),
     onSuccess: () => {
       setCurrentBorrowerLoanId(loan.id);
+      setCurrentUser("borrower");
       toast({
         title: "Условия подтверждены",
         description: "Ожидайте, пока кредитор зафиксирует выдачу денег.",
       });
-      setLocation("/borrower/dashboard");
+      setLocation("/borrower/overview");
     },
     onError: () =>
       toast({
