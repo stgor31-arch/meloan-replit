@@ -5,7 +5,7 @@ import {
   createLegalSeedDocuments,
   seedLegalDocuments,
 } from "../server/domain/legal-seed";
-import { upsertImmutableLegalSeed } from "../server/domain/legal-seed-repository";
+import { inLegalSeedTransaction, upsertImmutableLegalSeed } from "../server/domain/legal-seed-repository";
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL must be set.");
@@ -15,15 +15,18 @@ async function main() {
   );
 
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-  const repository = {
-    async upsert(document) {
-      await upsertImmutableLegalSeed(pool, document);
-    },
-  };
+  const client = await pool.connect();
   try {
-    await seedLegalDocuments(repository, canonicalDocuments);
+    await inLegalSeedTransaction(client, async (transaction) => {
+      await seedLegalDocuments({
+        async upsert(document) {
+          await upsertImmutableLegalSeed(transaction, document);
+        },
+      }, canonicalDocuments);
+    });
     console.log(`Seeded ${canonicalDocuments.length} published legal test versions.`);
   } finally {
+    client.release();
     await pool.end();
   }
 }

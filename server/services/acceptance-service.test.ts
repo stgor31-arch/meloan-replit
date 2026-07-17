@@ -8,6 +8,7 @@ import {
   requestLoanTermsChange,
   type VersionedAcceptanceRepository,
 } from "./acceptance-service";
+import { LEGAL_DOCUMENT_TYPES } from "../domain/legal-seed";
 
 const acceptedLoan = { id: "loan-1", status: "active" };
 const input = {
@@ -155,23 +156,39 @@ function createVersionedRepository(
   };
 }
 
+function canonicalDocuments() {
+  return LEGAL_DOCUMENT_TYPES.map((type, index) => ({
+    id: `document-${index + 1}`,
+    type,
+    version: "2026-07-17-test.1",
+    contentHash: `hash-${index + 1}`,
+    content: `Документ ${type}`,
+    status: "published" as const,
+  }));
+}
+
+function acceptanceCommand(documentIds: string[]) {
+  return {
+    invitationId: "invitation-1",
+    loanVersionId: "version-1",
+    borrowerId: "borrower-session-1",
+    borrowerPassport: "45 00 123456",
+    borrowerAddress: "Москва",
+    acceptedDocumentVersionIds: documentIds,
+    acceptedAt: new Date("2026-07-16T12:00:00.000Z"),
+  };
+}
+
 describe("versioned acceptance lifecycle", () => {
   it("records document versions and consents without activating the loan", async () => {
-    const repository = createVersionedRepository();
+    const documents = canonicalDocuments();
+    const repository = createVersionedRepository("awaiting_borrower_confirmation", documents);
 
-    const result = await acceptVersionedLoanTerms(repository, {
-      invitationId: "invitation-1",
-      loanVersionId: "version-1",
-      borrowerId: "borrower-session-1",
-      borrowerPassport: "45 00 123456",
-      borrowerAddress: "Москва",
-      acceptedDocumentVersionIds: ["document-1", "document-2"],
-      acceptedAt: new Date("2026-07-16T12:00:00.000Z"),
-    });
+    const result = await acceptVersionedLoanTerms(repository, acceptanceCommand(documents.map((document) => document.id)));
 
     expect(result.status).toBe("terms_confirmed");
-    expect(repository.events.filter((event) => event.type === "consent")).toHaveLength(2);
-    expect(repository.events.filter((event) => event.type === "snapshot")).toHaveLength(2);
+    expect(repository.events.filter((event) => event.type === "consent")).toHaveLength(8);
+    expect(repository.events.filter((event) => event.type === "snapshot")).toHaveLength(8);
     expect(repository.events).not.toContainEqual({ type: "status", status: "active" });
   });
 
@@ -187,6 +204,32 @@ describe("versioned acceptance lifecycle", () => {
       acceptedDocumentVersionIds: [],
       acceptedAt: new Date("2026-07-16T12:00:00.000Z"),
     })).rejects.toBeInstanceOf(LoanAcceptanceConflictError);
+  });
+
+  it("rejects a partial published legal document set", async () => {
+    const documents = canonicalDocuments().slice(0, 7);
+    const repository = createVersionedRepository("awaiting_borrower_confirmation", documents);
+
+    await expect(acceptVersionedLoanTerms(repository, acceptanceCommand(documents.map((document) => document.id))))
+      .rejects.toBeInstanceOf(LoanAcceptanceConflictError);
+  });
+
+  it("rejects a set missing one canonical type", async () => {
+    const documents = canonicalDocuments();
+    documents[7] = { ...documents[7], type: "unexpected-legal-document" };
+    const repository = createVersionedRepository("awaiting_borrower_confirmation", documents);
+
+    await expect(acceptVersionedLoanTerms(repository, acceptanceCommand(documents.map((document) => document.id))))
+      .rejects.toBeInstanceOf(LoanAcceptanceConflictError);
+  });
+
+  it("rejects duplicate canonical document types", async () => {
+    const documents = canonicalDocuments();
+    documents[7] = { ...documents[7], type: documents[0].type };
+    const repository = createVersionedRepository("awaiting_borrower_confirmation", documents);
+
+    await expect(acceptVersionedLoanTerms(repository, acceptanceCommand(documents.map((document) => document.id))))
+      .rejects.toBeInstanceOf(LoanAcceptanceConflictError);
   });
 
   it("invalidates the old invitation when the borrower requests changes", async () => {

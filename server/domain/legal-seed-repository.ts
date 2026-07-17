@@ -7,6 +7,21 @@ export interface LegalSeedQueryClient {
   ): Promise<{ rows: Array<{ id?: string; content_hash?: string }> }>;
 }
 
+export async function inLegalSeedTransaction<T>(
+  client: LegalSeedQueryClient,
+  work: (transaction: LegalSeedQueryClient) => Promise<T>,
+): Promise<T> {
+  await client.query("BEGIN");
+  try {
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
 export async function upsertImmutableLegalSeed(
   client: LegalSeedQueryClient,
   document: LegalSeedDocument,

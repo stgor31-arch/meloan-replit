@@ -1,5 +1,6 @@
 import type { LoanStatus } from "@shared/loan-status";
 import { assertLoanTransition } from "../domain/loan-state";
+import { LEGAL_DOCUMENT_TYPES } from "../domain/legal-seed";
 
 export class LoanAcceptanceConflictError extends Error {
   constructor() {
@@ -158,8 +159,11 @@ export async function acceptVersionedLoanTerms(
     }
 
     const acceptedIds = new Set(command.acceptedDocumentVersionIds);
+    const documentTypes = new Set(context.documents.map((document) => document.type));
     if (
-      context.documents.length === 0 ||
+      context.documents.length !== LEGAL_DOCUMENT_TYPES.length ||
+      documentTypes.size !== LEGAL_DOCUMENT_TYPES.length ||
+      LEGAL_DOCUMENT_TYPES.some((type) => !documentTypes.has(type)) ||
       context.documents.some(
         (document) => document.status !== "published" || !acceptedIds.has(document.id),
       ) || acceptedIds.size !== context.documents.length

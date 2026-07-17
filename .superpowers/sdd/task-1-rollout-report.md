@@ -44,4 +44,10 @@
 
 - A previously applied migration whose local SQL changes will now stop the run with a checksum-drift error. This is intentional: investigate and restore the matching SHA rather than editing production history.
 - Independent review found and the final patch resolved three rollout blockers: the missing `draft` enum value, mutating status mode, and legal-version overwrite on seed conflict.
+
+## P1 follow-up fix
+
+- Legal seed executes all eight canonical documents through one PostgreSQL transaction on a single checked-out client. Any document failure issues `ROLLBACK`; only a complete set issues `COMMIT`.
+- Versioned acceptance now requires exactly one published document for every canonical legal type. Partial sets, unknown/missing types, and duplicate types are rejected before consent or snapshot writes.
+- Regression verification: targeted 18/18 tests, full 48 files / 165 tests, TypeScript, and production build all passed.
 - No VPS, credentials, or duplicate user files were changed.
