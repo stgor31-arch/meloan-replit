@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRoute } from "wouter";
 import { Calendar, Bell, Gavel, Star, PartyPopper, Loader2, TrendingDown, Timer, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -142,6 +142,7 @@ export default function MasterLoanDetails() {
   const { toast } = useToast();
   const [invitation, setInvitation] = useState<LoanInvitation | null>(null);
   const [isInvitationDialogOpen, setIsInvitationDialogOpen] = useState(false);
+  const invitationRequestInFlight = useRef(false);
   const [hoverRating, setHoverRating] = useState(0);
   const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number; strategy?: OverpaymentStrategy; preview?: any } | null>(null);
   const [confirmedAmounts, setConfirmedAmounts] = useState<Record<string, string>>({});
@@ -225,6 +226,9 @@ export default function MasterLoanDetails() {
         variant: "destructive",
       });
     },
+    onSettled: () => {
+      invitationRequestInFlight.current = false;
+    },
   });
 
   if (isLoading || !loan) {
@@ -241,6 +245,15 @@ export default function MasterLoanDetails() {
   const nextScheduledItem = loan.schedule?.find((s: any) => s.status === "upcoming");
   const statusPresentation = getLoanStatusPresentation(loan.status);
   const invitationActionLabel = getInvitationActionLabel(loan.status);
+  const invitationActionDescription = loan.status === "draft"
+    ? "После создания вы получите ссылку и шестизначный код для заёмщика."
+    : "Будет создана новая ссылка и код; прежнее приглашение перестанет действовать";
+
+  const createInvitation = () => {
+    if (invitationRequestInFlight.current) return;
+    invitationRequestInFlight.current = true;
+    invitationMutation.mutate();
+  };
 
   const handleConfirmClick = (req: any) => {
     const confirmedAmount = Number(confirmedAmounts[req.id] ?? req.amount);
@@ -412,12 +425,12 @@ export default function MasterLoanDetails() {
                     {invitationActionLabel && (
                       <div className="space-y-2">
                         <p className="text-xs text-muted-foreground">
-                          При новом выпуске предыдущая ссылка и код перестанут работать.
+                          {invitationActionDescription}
                         </p>
                         <Button
                           className="w-full rounded-2xl"
                           disabled={invitationMutation.isPending}
-                          onClick={() => invitationMutation.mutate()}
+                          onClick={createInvitation}
                           data-testid="button-create-invitation"
                         >
                           {invitationMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}

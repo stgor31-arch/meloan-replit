@@ -1,6 +1,9 @@
 const COPY_ERROR = "Не удалось скопировать";
 
 function copyWithTextarea(value: string): void {
+  const previouslyFocused = document.activeElement instanceof HTMLElement
+    ? document.activeElement
+    : null;
   const textarea = document.createElement("textarea");
   textarea.value = value;
   textarea.readOnly = true;
@@ -17,6 +20,7 @@ function copyWithTextarea(value: string): void {
     }
   } finally {
     textarea.remove();
+    previouslyFocused?.focus();
   }
 }
 

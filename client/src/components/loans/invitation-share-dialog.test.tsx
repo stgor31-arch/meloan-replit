@@ -58,6 +58,15 @@ describe("InvitationShareDialog", () => {
     expect(telegram).toHaveAttribute("href", expect.stringMatching(/^https:\/\/t\.me\/share\/url\?/));
     expect(telegram).toHaveAttribute("target", "_blank");
     expect(telegram.getAttribute("rel")).toContain("noopener");
+    const telegramUrl = new URL(telegram.getAttribute("href")!);
+    expect(telegramUrl.searchParams.get("url")).toBe(inviteUrl);
+    expect(telegramUrl.searchParams.get("text")).toBe(
+      "Приглашение в Meloan. Откройте ссылку, чтобы продолжить.",
+    );
+    expect(telegram.getAttribute("href")).not.toContain(encodeURIComponent(loan.borrowerName));
+    expect(telegram.getAttribute("href")).not.toContain(
+      encodeURIComponent(loan.amount.toLocaleString("ru-RU")),
+    );
   });
 
   it("shows a success toast only after copying resolves", async () => {

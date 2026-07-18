@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/test/render";
 import MasterLoanDetails from "./loan-details";
@@ -28,7 +28,9 @@ vi.mock("@/components/ui/tooltip", () => ({
 
 vi.mock("@/components/loans/invitation-share-dialog", () => ({
   InvitationShareDialog: ({ invitation, open }: any) =>
-    open && invitation ? <div data-testid="invitation-dialog">{invitation.id}</div> : null,
+    open && invitation
+      ? <div data-testid="invitation-dialog">{invitation.id} {invitation.shortCode}</div>
+      : null,
 }));
 
 vi.mock("@/hooks/use-toast", () => ({
@@ -84,12 +86,72 @@ describe("loan invitation action", () => {
     renderWithQueryClient(<MasterLoanDetails />);
 
     const action = await screen.findByRole("button", { name: "Создать приглашение" });
-    expect(screen.getByText(/предыдущая ссылка и код перестанут работать/i)).toBeVisible();
+    expect(
+      screen.getByText("После создания вы получите ссылку и шестизначный код для заёмщика."),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Будет создана новая ссылка и код; прежнее приглашение перестанет действовать"),
+    ).not.toBeInTheDocument();
     fireEvent.click(action);
 
     await waitFor(() => expect(createLoanInvitation).toHaveBeenCalledTimes(1));
     expect(createLoanInvitation).toHaveBeenCalledWith("loan-1");
     expect(await screen.findByTestId("invitation-dialog")).toHaveTextContent("invitation-1");
+  });
+
+  it("uses the approved replacement warning for reissue statuses", async () => {
+    getLoan.mockResolvedValueOnce(loan("invitation_sent"));
+    renderWithQueryClient(<MasterLoanDetails />);
+
+    expect(
+      await screen.findByRole("button", { name: "Выпустить новую ссылку и код" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Будет создана новая ссылка и код; прежнее приглашение перестанет действовать"),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("После создания вы получите ссылку и шестизначный код для заёмщика."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps rapid double clicks to one invitation request and displays that response", async () => {
+    let resolveInvitation!: (value: {
+      id: string;
+      purpose: "agreement";
+      token: string;
+      shortCode: string;
+      expiresAt: string;
+    }) => void;
+    createLoanInvitation.mockImplementation(
+      () => new Promise((resolve) => {
+        resolveInvitation = resolve;
+      }),
+    );
+    renderWithQueryClient(<MasterLoanDetails />);
+    const action = await screen.findByRole("button", { name: "Создать приглашение" });
+
+    act(() => {
+      action.click();
+      action.click();
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(createLoanInvitation).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveInvitation({
+        id: "single-invitation",
+        purpose: "agreement",
+        token: "single-token",
+        shortCode: "739204",
+        expiresAt: "2026-07-19T12:00:00.000Z",
+      });
+    });
+    expect(await screen.findByTestId("invitation-dialog")).toHaveTextContent(
+      "single-invitation 739204",
+    );
   });
 
   it("surfaces invitation API errors through a destructive toast", async () => {

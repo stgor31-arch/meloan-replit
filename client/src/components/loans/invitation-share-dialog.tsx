@@ -27,7 +27,6 @@ interface InvitationShareDialogProps {
 
 export function InvitationShareDialog({
   invitation,
-  loan,
   open,
   onOpenChange,
 }: InvitationShareDialogProps) {
@@ -43,9 +42,7 @@ export function InvitationShareDialog({
     hour: "2-digit",
     minute: "2-digit",
   });
-  const shareText = invitation.purpose === "agreement"
-    ? `Приглашение в Meloan: заём на ${loan.amount.toLocaleString("ru-RU")} ₽ для ${loan.borrowerName}.`
-    : `Доступ к займу в Meloan для ${loan.borrowerName}.`;
+  const shareText = "Приглашение в Meloan. Откройте ссылку, чтобы продолжить.";
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(shareText)}`;
 
   const copy = async (value: string, successTitle: string) => {

@@ -70,4 +70,19 @@ describe("copyText", () => {
     await expect(copyText("123456")).rejects.toThrow("Не удалось скопировать");
     expect(document.querySelector("textarea")).toBeNull();
   });
+
+  it("restores focus after the textarea fallback is removed", async () => {
+    const previouslyFocused = document.createElement("button");
+    document.body.appendChild(previouslyFocused);
+    previouslyFocused.focus();
+    setClipboard();
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn(() => true),
+    });
+
+    await copyText("482731");
+
+    expect(document.activeElement).toBe(previouslyFocused);
+  });
 });
