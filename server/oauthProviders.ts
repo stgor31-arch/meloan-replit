@@ -63,8 +63,44 @@ export function loginWithRegeneratedSession(
   });
 }
 
-function getBaseUrl(req: any): string {
-  return `https://${req.hostname}`;
+type OAuthProvider = "yandex" | "vk";
+
+type OAuthCallbackRequest = {
+  protocol?: string;
+  hostname: string;
+};
+
+function getConfiguredPublicAppUrl(): string | undefined {
+  const publicAppUrl = process.env.PUBLIC_APP_URL?.trim();
+  if (!publicAppUrl) return undefined;
+
+  let url: URL;
+  try {
+    url = new URL(publicAppUrl);
+  } catch {
+    throw new Error("PUBLIC_APP_URL must be a valid URL.");
+  }
+
+  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+    throw new Error("PUBLIC_APP_URL must use https in production.");
+  }
+
+  return url.toString().replace(/\/$/, "");
+}
+
+export function validateOAuthPublicAppUrl(): void {
+  const publicAppUrl = getConfiguredPublicAppUrl();
+  if (process.env.NODE_ENV === "production" && !publicAppUrl) {
+    throw new Error("PUBLIC_APP_URL must be set in production.");
+  }
+}
+
+export function getOAuthCallbackUrl(req: OAuthCallbackRequest, provider: OAuthProvider): string {
+  const publicAppUrl = getConfiguredPublicAppUrl();
+  if (publicAppUrl) return `${publicAppUrl}/api/auth/${provider}/callback`;
+
+  validateOAuthPublicAppUrl();
+  return `${req.protocol ?? "https"}://${req.hostname}/api/auth/${provider}/callback`;
 }
 
 function randomString(bytes = 32): string {
@@ -72,6 +108,8 @@ function randomString(bytes = 32): string {
 }
 
 export function registerOAuthProviderRoutes(app: Express) {
+  validateOAuthPublicAppUrl();
+
   app.get("/api/auth/providers", (_req, res) => {
     res.json({
       yandex: !!(process.env.YANDEX_CLIENT_ID && process.env.YANDEX_CLIENT_SECRET),
@@ -89,7 +127,7 @@ export function registerOAuthProviderRoutes(app: Express) {
     const state = randomString(16);
     req.session.yandexState = state;
 
-    const redirectUri = `${getBaseUrl(req)}/api/auth/yandex/callback`;
+    const redirectUri = getOAuthCallbackUrl(req, "yandex");
     const url = new URL("https://oauth.yandex.ru/authorize");
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", clientId);
@@ -109,7 +147,7 @@ export function registerOAuthProviderRoutes(app: Express) {
       }
       delete req.session.yandexState;
 
-      const redirectUri = `${getBaseUrl(req)}/api/auth/yandex/callback`;
+      const redirectUri = getOAuthCallbackUrl(req, "yandex");
       const tokenRes = await fetch("https://oauth.yandex.ru/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -184,7 +222,7 @@ export function registerOAuthProviderRoutes(app: Express) {
     req.session.vkState = state;
     req.session.vkCodeVerifier = codeVerifier;
 
-    const redirectUri = `${getBaseUrl(req)}/api/auth/vk/callback`;
+    const redirectUri = getOAuthCallbackUrl(req, "vk");
     const url = new URL("https://id.vk.com/authorize");
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", clientId);
@@ -212,7 +250,7 @@ export function registerOAuthProviderRoutes(app: Express) {
         return res.redirect("/login?error=vk_state");
       }
 
-      const redirectUri = `${getBaseUrl(req)}/api/auth/vk/callback`;
+      const redirectUri = getOAuthCallbackUrl(req, "vk");
       const tokenRes = await fetch("https://id.vk.com/oauth2/auth", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
