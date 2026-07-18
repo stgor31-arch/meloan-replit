@@ -25,18 +25,21 @@ const STORY_SUMMARIES = [
 
 function setCarouselLayout(
   carousel: HTMLElement,
-  { scrollLeft }: { scrollLeft: number },
+  {
+    scrollLeft,
+    offsetStart = 0,
+  }: { scrollLeft: number; offsetStart?: number },
 ) {
   Object.defineProperties(carousel, {
     clientWidth: { configurable: true, value: 320 },
-    scrollLeft: { configurable: true, value: scrollLeft },
+    scrollLeft: { configurable: true, value: scrollLeft, writable: true },
     scrollWidth: { configurable: true, value: 840 },
   });
 
   screen.getAllByRole("listitem").forEach((snapTarget, index) => {
     Object.defineProperty(snapTarget, "offsetLeft", {
       configurable: true,
-      value: index * 168,
+      value: offsetStart + index * 168,
     });
   });
 }
@@ -104,6 +107,32 @@ describe("StoryCarousel", () => {
 
     expect(
       screen.getByRole("status", { name: "Карточка 3 из 5" }),
+    ).toBeInTheDocument();
+  });
+
+  it("normalizes snap offsets inside a centered page shell", () => {
+    render(<StoryCarousel stories={onboardingStories} />);
+
+    const carousel = screen.getByRole("region", {
+      name: "Возможности Meloan",
+    });
+    setCarouselLayout(carousel, { scrollLeft: 168, offsetStart: 196 });
+
+    fireEvent.scroll(carousel);
+    expect(
+      screen.getByRole("status", { name: "Карточка 2 из 5" }),
+    ).toBeInTheDocument();
+
+    carousel.scrollLeft = 336;
+    fireEvent.scroll(carousel);
+    expect(
+      screen.getByRole("status", { name: "Карточка 3 из 5" }),
+    ).toBeInTheDocument();
+
+    carousel.scrollLeft = 520;
+    fireEvent.scroll(carousel);
+    expect(
+      screen.getByRole("status", { name: "Карточка 5 из 5" }),
     ).toBeInTheDocument();
   });
 

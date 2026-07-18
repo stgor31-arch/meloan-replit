@@ -59,10 +59,11 @@ describe("Welcome", () => {
           name: "Оформляйте договорённости и ведите частные займы в одном месте",
         }),
       ).toHaveClass(
-        "text-[1.375rem]",
-        "min-[375px]:text-[1.625rem]",
-        "min-[430px]:text-[1.8rem]",
-        "leading-[1.08]",
+        "text-[1.125rem]",
+        "min-[375px]:text-[1.25rem]",
+        "min-[430px]:text-[1.375rem]",
+        "leading-[1.05]",
+        "tracking-[-0.025em]",
       );
       expect(
         screen.getByRole("region", { name: "Обзор Meloan" }),

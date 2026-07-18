@@ -68,11 +68,15 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
 
           let closestIndex = 0;
           let closestDistance = Number.POSITIVE_INFINITY;
+          const firstSnapOffset = snapTargetRefs.current[0]?.offsetLeft ?? 0;
           snapTargetRefs.current.forEach((snapTarget, index) => {
             if (!snapTarget) {
               return;
             }
-            const snapOffset = Math.min(snapTarget.offsetLeft, maxScroll);
+            const snapOffset = Math.min(
+              Math.max(0, snapTarget.offsetLeft - firstSnapOffset),
+              maxScroll,
+            );
             const distance = Math.abs(scrollLeft - snapOffset);
             if (distance < closestDistance) {
               closestIndex = index;

@@ -61,7 +61,7 @@ export default function Welcome() {
 
       <main className="px-5 pb-44">
         <section className="pt-2">
-          <h1 className="text-[1.375rem] font-bold leading-[1.08] tracking-tight text-slate-950 min-[375px]:text-[1.625rem] min-[430px]:text-[1.8rem]">
+          <h1 className="text-[1.125rem] font-bold leading-[1.05] tracking-[-0.025em] text-slate-950 min-[375px]:text-[1.25rem] min-[430px]:text-[1.375rem]">
             Оформляйте договорённости и ведите частные займы в одном месте
           </h1>
           <p className="mt-3 text-sm leading-5 text-slate-600">
