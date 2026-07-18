@@ -17,16 +17,20 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
     () => [...stories].sort((left, right) => left.priority - right.priority),
     [stories],
   );
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const [viewerIndex, setViewerIndex] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const snapTargetRefs = useRef<Array<HTMLLIElement | null>>([]);
+  const viewerTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   if (orderedStories.length === 0) {
     return null;
   }
 
   const openStory = (index: number) => {
-    setActiveIndex(index);
+    setViewerIndex(index);
+    viewerTriggerRef.current = buttonRefs.current[index];
     setViewerOpen(true);
   };
 
@@ -35,7 +39,6 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
       return;
     }
 
-    setActiveIndex(index);
     buttonRefs.current[index]?.focus();
     buttonRefs.current[index]?.closest("article")?.scrollIntoView?.({
       block: "nearest",
@@ -53,13 +56,30 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
         onScroll={(event) => {
           const { clientWidth, scrollLeft, scrollWidth } = event.currentTarget;
           const maxScroll = scrollWidth - clientWidth;
-          const index =
-            maxScroll > 0
-              ? Math.round(
-                  (scrollLeft / maxScroll) * (orderedStories.length - 1),
-                )
-              : 0;
-          setActiveIndex(Math.min(orderedStories.length - 1, Math.max(0, index)));
+
+          if (maxScroll <= 0) {
+            setCarouselIndex(0);
+            return;
+          }
+          if (scrollLeft >= maxScroll - 1) {
+            setCarouselIndex(orderedStories.length - 1);
+            return;
+          }
+
+          let closestIndex = 0;
+          let closestDistance = Number.POSITIVE_INFINITY;
+          snapTargetRefs.current.forEach((snapTarget, index) => {
+            if (!snapTarget) {
+              return;
+            }
+            const snapOffset = Math.min(snapTarget.offsetLeft, maxScroll);
+            const distance = Math.abs(scrollLeft - snapOffset);
+            if (distance < closestDistance) {
+              closestIndex = index;
+              closestDistance = distance;
+            }
+          });
+          setCarouselIndex(closestIndex);
         }}
       >
         <span id="story-carousel-hint" className="sr-only">
@@ -67,7 +87,13 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
         </span>
         <ol className="flex w-max gap-3 pr-8">
           {orderedStories.map((story, index) => (
-            <li key={story.id} className="snap-start">
+            <li
+              key={story.id}
+              ref={(node) => {
+                snapTargetRefs.current[index] = node;
+              }}
+              className="snap-start"
+            >
               <article
                 aria-label={story.title}
                 className={cn(
@@ -113,7 +139,7 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
       <div
         className="mt-3 flex items-center justify-center gap-1.5"
         role="status"
-        aria-label={`Карточка ${activeIndex + 1} из ${orderedStories.length}`}
+        aria-label={`Карточка ${carouselIndex + 1} из ${orderedStories.length}`}
       >
         {orderedStories.map((story, index) => (
           <span
@@ -121,7 +147,9 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
             aria-hidden="true"
             className={cn(
               "h-1.5 rounded-full",
-              index === activeIndex ? "w-5 bg-primary" : "w-1.5 bg-slate-300",
+              index === carouselIndex
+                ? "w-5 bg-primary"
+                : "w-1.5 bg-slate-300",
             )}
           />
         ))}
@@ -129,10 +157,11 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
 
       <StoryViewer
         stories={orderedStories}
-        activeIndex={activeIndex}
+        activeIndex={viewerIndex}
         open={viewerOpen}
         onOpenChange={setViewerOpen}
-        onActiveIndexChange={setActiveIndex}
+        onActiveIndexChange={setViewerIndex}
+        returnFocusRef={viewerTriggerRef}
       />
     </>
   );

@@ -23,6 +23,24 @@ const STORY_SUMMARIES = [
   "Meloan не выдаёт деньги и не является кредитором.",
 ] as const;
 
+function setCarouselLayout(
+  carousel: HTMLElement,
+  { scrollLeft }: { scrollLeft: number },
+) {
+  Object.defineProperties(carousel, {
+    clientWidth: { configurable: true, value: 320 },
+    scrollLeft: { configurable: true, value: scrollLeft },
+    scrollWidth: { configurable: true, value: 840 },
+  });
+
+  screen.getAllByRole("listitem").forEach((snapTarget, index) => {
+    Object.defineProperty(snapTarget, "offsetLeft", {
+      configurable: true,
+      value: index * 168,
+    });
+  });
+}
+
 describe("StoryCarousel", () => {
   it("renders the approved stories in an accessible snapping region", () => {
     render(<StoryCarousel stories={onboardingStories} />);
@@ -65,17 +83,61 @@ describe("StoryCarousel", () => {
     const carousel = screen.getByRole("region", {
       name: "Возможности Meloan",
     });
-    Object.defineProperties(carousel, {
-      clientWidth: { configurable: true, value: 320 },
-      scrollLeft: { configurable: true, value: 520 },
-      scrollWidth: { configurable: true, value: 840 },
-    });
+    setCarouselLayout(carousel, { scrollLeft: 520 });
 
     fireEvent.scroll(carousel);
 
     expect(
       screen.getByRole("status", { name: "Карточка 5 из 5" }),
     ).toBeInTheDocument();
+  });
+
+  it("selects the story whose real snap offset matches an intermediate scroll", () => {
+    render(<StoryCarousel stories={onboardingStories} />);
+
+    const carousel = screen.getByRole("region", {
+      name: "Возможности Meloan",
+    });
+    setCarouselLayout(carousel, { scrollLeft: 336 });
+
+    fireEvent.scroll(carousel);
+
+    expect(
+      screen.getByRole("status", { name: "Карточка 3 из 5" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps carousel position independent from viewer navigation", async () => {
+    const user = userEvent.setup();
+    render(<StoryCarousel stories={onboardingStories} />);
+
+    const carousel = screen.getByRole("region", {
+      name: "Возможности Meloan",
+    });
+    setCarouselLayout(carousel, { scrollLeft: 336 });
+    fireEvent.scroll(carousel);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Подробнее: Документы и подтверждения",
+      }),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Далее",
+      }),
+    );
+
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", {
+        name: "История платежей",
+      }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(
+      screen.getByRole("status", { name: "Карточка 3 из 5" }),
+    ).toBeInTheDocument();
+    expect(carousel.scrollLeft).toBe(336);
   });
 
   it("opens story details and closes them with Escape", async () => {
@@ -98,6 +160,19 @@ describe("StoryCarousel", () => {
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("restores focus to the exact story action after Escape", async () => {
+    const user = userEvent.setup();
+    render(<StoryCarousel stories={onboardingStories} />);
+
+    const trigger = screen.getByRole("button", {
+      name: "Подробнее: Расчёт и единый график",
+    });
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+
+    expect(trigger).toHaveFocus();
   });
 
   it("supports previous, next, and arrow-key navigation without autoplay", async () => {

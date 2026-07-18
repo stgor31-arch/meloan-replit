@@ -61,7 +61,7 @@ export default function Welcome() {
 
       <main className="px-5 pb-44">
         <section className="pt-2">
-          <h1 className="text-[2rem] font-bold leading-[1.08] tracking-tight text-slate-950">
+          <h1 className="text-[1.375rem] font-bold leading-[1.08] tracking-tight text-slate-950 min-[375px]:text-[1.625rem] min-[430px]:text-[1.8rem]">
             Оформляйте договорённости и ведите частные займы в одном месте
           </h1>
           <p className="mt-3 text-sm leading-5 text-slate-600">
@@ -70,7 +70,7 @@ export default function Welcome() {
           </p>
         </section>
 
-        <section aria-label="Обзор Meloan" className="mt-5">
+        <section aria-label="Обзор Meloan" className="mt-4">
           <StoryCarousel stories={onboardingStories} />
         </section>
 
@@ -102,7 +102,7 @@ export default function Welcome() {
         <button
           type="button"
           onClick={handleLender}
-          className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-primary px-4 text-left text-white shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-primary px-4 text-left text-white shadow-sm outline-none transition-[transform,background-color,opacity] active:translate-y-px active:bg-blue-800 active:opacity-95 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15">
             <HandCoins className="h-5 w-5" />
@@ -114,7 +114,7 @@ export default function Welcome() {
         <button
           type="button"
           onClick={handleBorrower}
-          className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 text-left text-slate-950 outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 text-left text-slate-950 outline-none transition-[transform,background-color,opacity] active:translate-y-px active:bg-slate-100 active:opacity-90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50">
             <WalletCards className="h-5 w-5 text-primary" />

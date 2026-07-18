@@ -45,6 +45,32 @@ describe("Welcome", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([320, 375, 430])(
+    "keeps responsive heading rules for a %ipx viewport",
+    (width) => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: width,
+      });
+      const { container } = renderWithQueryClient(<Welcome />);
+
+      expect(
+        screen.getByRole("heading", {
+          name: "Оформляйте договорённости и ведите частные займы в одном месте",
+        }),
+      ).toHaveClass(
+        "text-[1.375rem]",
+        "min-[375px]:text-[1.625rem]",
+        "min-[430px]:text-[1.8rem]",
+        "leading-[1.08]",
+      );
+      expect(
+        screen.getByRole("region", { name: "Обзор Meloan" }),
+      ).toHaveClass("mt-4");
+      expect(container.querySelector("main")).toHaveClass("pb-44");
+    },
+  );
+
   it("keeps explicit lender and borrower routes in a first-viewport CTA panel", async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<Welcome />);
@@ -56,6 +82,16 @@ describe("Welcome", () => {
     expect(rolePanel).toHaveClass("fixed", "bottom-0");
     expect(lender).toBeVisible();
     expect(borrower).toBeVisible();
+    expect(lender).toHaveClass(
+      "active:translate-y-px",
+      "active:bg-blue-800",
+      "active:opacity-95",
+    );
+    expect(borrower).toHaveClass(
+      "active:translate-y-px",
+      "active:bg-slate-100",
+      "active:opacity-90",
+    );
 
     await user.click(lender);
     expect(setLocation).toHaveBeenLastCalledWith("/login");

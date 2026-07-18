@@ -67,6 +67,7 @@ interface StoryViewerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onActiveIndexChange: (index: number) => void;
+  returnFocusRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 export function StoryViewer({
@@ -75,6 +76,7 @@ export function StoryViewer({
   open,
   onOpenChange,
   onActiveIndexChange,
+  returnFocusRef,
 }: StoryViewerProps) {
   const story = stories[activeIndex];
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -106,6 +108,10 @@ export function StoryViewer({
             event.preventDefault();
             move(1);
           }
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
         }}
         onTouchStart={(event) => {
           const touch = event.touches[0];
