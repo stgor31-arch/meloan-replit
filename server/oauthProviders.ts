@@ -81,8 +81,18 @@ function getConfiguredPublicAppUrl(): string | undefined {
     throw new Error("PUBLIC_APP_URL must be a valid URL.");
   }
 
-  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
-    throw new Error("PUBLIC_APP_URL must use https in production.");
+  if (
+    process.env.NODE_ENV === "production" &&
+    (
+      url.origin !== "https://meloan.ru" ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/" ||
+      url.search ||
+      url.hash
+    )
+  ) {
+    throw new Error("PUBLIC_APP_URL must be exactly https://meloan.ru in production.");
   }
 
   return url.toString().replace(/\/$/, "");

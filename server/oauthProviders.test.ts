@@ -49,6 +49,19 @@ describe("OAuth callback URLs", () => {
       .toBe("https://meloan.ru/api/auth/vk/callback");
   });
 
+  it.each([
+    "https://example.com",
+    "https://meloan.ru/other",
+    "https://meloan.ru?source=test",
+    "https://meloan.ru#section",
+    "https://user:password@meloan.ru",
+  ])("rejects a non-canonical production public app URL: %s", (publicAppUrl) => {
+    process.env.NODE_ENV = "production";
+    process.env.PUBLIC_APP_URL = publicAppUrl;
+
+    expect(() => validateOAuthPublicAppUrl()).toThrow("PUBLIC_APP_URL");
+  });
+
   it("uses the request hostname as a development fallback", () => {
     process.env.NODE_ENV = "development";
     delete process.env.PUBLIC_APP_URL;
