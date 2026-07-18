@@ -6,6 +6,7 @@ import {
   hashInvitationSecret,
   hashInvitationShortCode,
 } from "../domain/invitations";
+import type { InvitationPurpose } from "../domain/invitations";
 import {
   createFixedWindowRateLimiter,
   type FixedWindowRateLimiter,
@@ -15,6 +16,7 @@ export interface StoredInvitation {
   id: string;
   loanId: string;
   loanVersionId: string;
+  purpose: InvitationPurpose;
   tokenHash: string;
   shortCodeHash: string;
   expiresAt: Date;
@@ -24,7 +26,7 @@ export interface StoredInvitation {
 }
 
 export interface InvitationRepository {
-  create(input: Omit<StoredInvitation, "id" | "createdAt" | "viewedAt" | "revokedAt" | "loanVersionId">): Promise<StoredInvitation>;
+  create(input: Omit<StoredInvitation, "id" | "createdAt" | "viewedAt" | "revokedAt" | "loanVersionId" | "purpose">): Promise<StoredInvitation>;
   findByTokenHash(tokenHash: string): Promise<StoredInvitation | undefined>;
   findById(id: string): Promise<StoredInvitation | undefined>;
   findByPhoneAndCodeHash(phone: string, shortCodeHash: string): Promise<StoredInvitation | undefined>;
@@ -42,6 +44,7 @@ interface InvitationRouteDependencies {
   now?: () => Date;
   shortCodePepper: string;
   grantBorrowerAccess(req: unknown, loanId: string, invitationId: string): void;
+  promoteBorrowerAccess(req: unknown, loanId: string): void;
 }
 
 const createInvitationSchema = z.object({
@@ -85,6 +88,7 @@ export function registerInvitationRoutes(
       });
       res.status(201).json({
         id: invitation.id,
+        purpose: invitation.purpose,
         token: secrets.token,
         shortCode: secrets.shortCode,
         expiresAt: invitation.expiresAt,
@@ -108,7 +112,10 @@ export function registerInvitationRoutes(
     );
     if (!loan) return res.status(404).json(unavailableBody);
     dependencies.grantBorrowerAccess(req, invitation.loanId, invitation.id);
-    res.json({ invitationId: invitation.id, loan });
+    if (invitation.purpose === "loan_access") {
+      dependencies.promoteBorrowerAccess(req, invitation.loanId);
+    }
+    res.json({ invitationId: invitation.id, purpose: invitation.purpose, loan });
   });
 
   app.post("/api/invitations/:token/view", async (req, res) => {
@@ -158,7 +165,10 @@ export function registerInvitationRoutes(
       );
       if (!loan) return res.status(404).json(unavailableBody);
       dependencies.grantBorrowerAccess(req, invitation.loanId, invitation.id);
-      res.json({ invitationId: invitation.id, loan });
+      if (invitation.purpose === "loan_access") {
+        dependencies.promoteBorrowerAccess(req, invitation.loanId);
+      }
+      res.json({ invitationId: invitation.id, purpose: invitation.purpose, loan });
     } catch {
       res.status(400).json({ message: "Invalid lookup" });
     }

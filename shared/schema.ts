@@ -4,6 +4,8 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { LOAN_STATUSES } from "./loan-status";
 
+export type InvitationPurpose = "agreement" | "loan_access";
+
 export const loanStatusEnum = pgEnum("loan_status", LOAN_STATUSES);
 export const paymentFrequencyEnum = pgEnum("payment_frequency", ["once", "monthly", "weekly", "daily"]);
 export const scheduleStatusEnum = pgEnum("schedule_status", ["upcoming", "paid", "overdue"]);
@@ -137,6 +139,10 @@ export const loanInvitations = pgTable("loan_invitations", {
   loanVersionId: varchar("loan_version_id").notNull(),
   tokenHash: varchar("token_hash").notNull(),
   shortCodeHash: varchar("short_code_hash").notNull(),
+  purpose: varchar("purpose")
+    .$type<InvitationPurpose>()
+    .notNull()
+    .default("agreement"),
   expiresAt: timestamp("expires_at").notNull(),
   revokedAt: timestamp("revoked_at"),
   viewedAt: timestamp("viewed_at"),

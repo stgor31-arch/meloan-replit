@@ -197,6 +197,8 @@ export async function registerRoutes(
       "development-only-invitation-pepper",
     grantBorrowerAccess: (req, loanId, invitationId) =>
       grantBorrowerAccess(req as any, loanId, invitationId),
+    promoteBorrowerAccess: (req, loanId) =>
+      promoteBorrowerAccess(req as any, loanId),
     lookupRateLimiter: createDatabaseRateLimiter({
       limit: 5,
       windowMs: 15 * 60_000,

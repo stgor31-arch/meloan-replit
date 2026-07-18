@@ -1,4 +1,8 @@
 import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
+import type { InvitationPurpose } from "@shared/schema";
+import type { LoanStatus } from "@shared/loan-status";
+
+export type { InvitationPurpose } from "@shared/schema";
 
 export interface InvitationSecrets {
   token: string;
@@ -28,6 +32,24 @@ export function createInvitationSecrets(pepper: string): InvitationSecrets {
 }
 
 export type InvitationAvailability = "active" | "expired" | "revoked";
+
+export function getInvitationPurposeForStatus(
+  status: LoanStatus,
+): InvitationPurpose | null {
+  switch (status) {
+    case "draft":
+    case "change_requested":
+    case "invitation_sent":
+    case "invitation_viewed":
+    case "awaiting_borrower_confirmation":
+      return "agreement";
+    case "active":
+    case "overdue":
+      return "loan_access";
+    default:
+      return null;
+  }
+}
 
 export function getInvitationAvailability(
   invitation: { expiresAt: Date; revokedAt: Date | null },

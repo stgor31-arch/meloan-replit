@@ -23,16 +23,21 @@ function createClient(applied: Array<{ filename: string; checksum: string }> = [
 describe("migration runner", () => {
   it("creates loan events before invitation migrations and keeps the later migration repeatable", async () => {
     const migrationsDir = path.resolve(import.meta.dirname, "..", "..", "migrations");
-    const [statuses, invitations, auditedPayments] = await Promise.all([
+    const [statuses, invitations, auditedPayments, invitationPurpose] = await Promise.all([
       readFile(path.join(migrationsDir, "0000_expand_loan_statuses.sql"), "utf8"),
       readFile(path.join(migrationsDir, "0005_add_secure_loan_invitations.sql"), "utf8"),
       readFile(path.join(migrationsDir, "0007_add_audited_payment_requests.sql"), "utf8"),
+      readFile(path.join(migrationsDir, "0012_add_invitation_purpose.sql"), "utf8"),
     ]);
 
     expect(statuses).toContain("ADD VALUE IF NOT EXISTS 'draft'");
     expect(invitations).toContain('CREATE TABLE IF NOT EXISTS "loan_events"');
     expect(auditedPayments).toContain('CREATE TABLE IF NOT EXISTS "loan_events"');
     expect(auditedPayments).toContain('CREATE INDEX IF NOT EXISTS "loan_events_loan_id_idx"');
+    expect(invitationPurpose).toMatch(/ADD COLUMN IF NOT EXISTS "purpose"/);
+    expect(invitationPurpose).toMatch(/DEFAULT 'agreement'/);
+    expect(invitationPurpose).toContain("CHECK (purpose IN ('agreement', 'loan_access'))");
+    expect(invitationPurpose).toMatch(/ALTER COLUMN "purpose" DROP DEFAULT/);
   });
 
   it("applies pending files in lexical order and records their checksums", async () => {

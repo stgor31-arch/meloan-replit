@@ -8,6 +8,7 @@ import {
 } from "@shared/schema";
 import { db } from "../db";
 import { storage } from "../storage";
+import { getInvitationPurposeForStatus } from "../domain/invitations";
 import type {
   InvitationRepository,
   StoredInvitation,
@@ -24,26 +25,32 @@ export const invitationRepository: InvitationRepository = {
       const [loan] = await tx
         .select({ currentVersionId: loans.currentVersionId, status: loans.status })
         .from(loans)
-        .where(eq(loans.id, input.loanId));
+        .where(eq(loans.id, input.loanId))
+        .for("update");
       if (!loan?.currentVersionId) throw new Error("Loan version unavailable");
-      const [transitioned] = await tx
-        .update(loans)
-        .set({ status: "invitation_sent" })
-        .where(and(
-          eq(loans.id, input.loanId),
-          inArray(loans.status, ["draft", "change_requested"]),
-        ))
-        .returning({ id: loans.id });
-      if (!transitioned) throw new Error("Loan cannot be invited");
+      const purpose = getInvitationPurposeForStatus(loan.status);
+      if (!purpose) throw new Error("Loan cannot be invited");
+      if (loan.status === "draft" || loan.status === "change_requested") {
+        const [transitioned] = await tx
+          .update(loans)
+          .set({ status: "invitation_sent" })
+          .where(and(
+            eq(loans.id, input.loanId),
+            inArray(loans.status, ["draft", "change_requested"]),
+          ))
+          .returning({ id: loans.id });
+        if (!transitioned) throw new Error("Loan cannot be invited");
+      }
       await tx
         .update(loanInvitations)
         .set({ revokedAt: new Date() })
         .where(and(eq(loanInvitations.loanId, input.loanId), isNull(loanInvitations.revokedAt)));
       const [row] = await tx.insert(loanInvitations).values({
         ...input,
+        purpose,
         loanVersionId: loan.currentVersionId,
       }).returning();
-      await tx.insert(loanEvents).values({ loanId: input.loanId, type: "invitation_created", data: { invitationId: row.id, loanVersionId: row.loanVersionId, expiresAt: row.expiresAt.toISOString() } });
+      await tx.insert(loanEvents).values({ loanId: input.loanId, type: "invitation_created", data: { invitationId: row.id, loanVersionId: row.loanVersionId, purpose: row.purpose, expiresAt: row.expiresAt.toISOString() } });
       return row;
     });
   },

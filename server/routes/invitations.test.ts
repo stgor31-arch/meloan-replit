@@ -21,6 +21,8 @@ function createRepository(): InvitationRepository & {
     create: vi.fn(async (input) => {
       const row = {
         id: `invitation-${rows.length + 1}`,
+        loanVersionId: "version-1",
+        purpose: "agreement" as const,
         viewedAt: null,
         revokedAt: null,
         createdAt: new Date("2026-07-16T12:00:00.000Z"),
@@ -67,6 +69,7 @@ function register(
   } = {},
 ) {
   const grantBorrowerAccess = vi.fn();
+  const promoteBorrowerAccess = vi.fn();
   const testApp = createTestApp((app) => {
     registerInvitationRoutes(app, {
       repository,
@@ -77,9 +80,10 @@ function register(
       lookupRateLimiter: options.rateLimiter,
       shortCodePepper: "test-pepper",
       grantBorrowerAccess,
+      promoteBorrowerAccess,
     });
   });
-  return { ...testApp, grantBorrowerAccess };
+  return { ...testApp, grantBorrowerAccess, promoteBorrowerAccess };
 }
 
 describe("invitation routes", () => {
@@ -94,6 +98,7 @@ describe("invitation routes", () => {
 
     expect(response.body.token).toBeTruthy();
     expect(response.body.shortCode).toMatch(/^\d{6}$/);
+    expect(response.body.purpose).toBe("agreement");
     expect(repository.rows[0].tokenHash).toBe(
       hashInvitationSecret(response.body.token),
     );
@@ -109,6 +114,8 @@ describe("invitation routes", () => {
     repository.rows.push({
       id: "invitation-1",
       loanId: "loan-1",
+      loanVersionId: "version-1",
+      purpose: "agreement",
       tokenHash: hashInvitationSecret("valid-token"),
       shortCodeHash: "short-code-hash",
       expiresAt: new Date("2026-07-17T12:00:00.000Z"),
@@ -116,13 +123,68 @@ describe("invitation routes", () => {
       viewedAt: null,
       createdAt: new Date("2026-07-16T12:00:00.000Z"),
     });
-    const { app, grantBorrowerAccess } = register(repository);
+    const { app, grantBorrowerAccess, promoteBorrowerAccess } = register(repository);
 
-    await request(app).get("/api/invitations/valid-token").expect(200);
+    const response = await request(app).get("/api/invitations/valid-token").expect(200);
+    expect(response.body.purpose).toBe("agreement");
     expect(grantBorrowerAccess).toHaveBeenCalledWith(
       expect.anything(),
       "loan-1",
       "invitation-1",
+    );
+    expect(promoteBorrowerAccess).not.toHaveBeenCalled();
+  });
+
+  it("promotes loan access immediately after a valid magic link", async () => {
+    const repository = createRepository();
+    repository.rows.push({
+      id: "invitation-1",
+      loanId: "loan-1",
+      loanVersionId: "version-1",
+      purpose: "loan_access",
+      tokenHash: hashInvitationSecret("access-token"),
+      shortCodeHash: "short-code-hash",
+      expiresAt: new Date("2026-07-17T12:00:00.000Z"),
+      revokedAt: null,
+      viewedAt: null,
+      createdAt: new Date("2026-07-16T12:00:00.000Z"),
+    });
+    const { app, promoteBorrowerAccess } = register(repository);
+
+    const response = await request(app).get("/api/invitations/access-token").expect(200);
+
+    expect(response.body.purpose).toBe("loan_access");
+    expect(promoteBorrowerAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      "loan-1",
+    );
+  });
+
+  it("promotes loan access immediately after a valid short-code lookup", async () => {
+    const repository = createRepository();
+    repository.rows.push({
+      id: "invitation-1",
+      loanId: "loan-1",
+      loanVersionId: "version-1",
+      purpose: "loan_access",
+      tokenHash: hashInvitationSecret("access-token"),
+      shortCodeHash: hashInvitationShortCode("123456", "test-pepper"),
+      expiresAt: new Date("2026-07-17T12:00:00.000Z"),
+      revokedAt: null,
+      viewedAt: null,
+      createdAt: new Date("2026-07-16T12:00:00.000Z"),
+    });
+    const { app, promoteBorrowerAccess } = register(repository);
+
+    const response = await request(app)
+      .post("/api/invitations/lookup-code")
+      .send({ phone: "+79990000000", code: "123456" })
+      .expect(200);
+
+    expect(response.body.purpose).toBe("loan_access");
+    expect(promoteBorrowerAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      "loan-1",
     );
   });
 
@@ -132,6 +194,8 @@ describe("invitation routes", () => {
       {
         id: "expired",
         loanId: "loan-1",
+        loanVersionId: "version-1",
+        purpose: "agreement",
         tokenHash: hashInvitationSecret("expired-token"),
         shortCodeHash: hashInvitationSecret("111111"),
         expiresAt: new Date("2026-07-15T12:00:00.000Z"),
@@ -142,6 +206,8 @@ describe("invitation routes", () => {
       {
         id: "revoked",
         loanId: "loan-1",
+        loanVersionId: "version-1",
+        purpose: "agreement",
         tokenHash: hashInvitationSecret("revoked-token"),
         shortCodeHash: hashInvitationSecret("222222"),
         expiresAt: new Date("2026-07-17T12:00:00.000Z"),
@@ -176,6 +242,8 @@ describe("invitation routes", () => {
     repository.rows.push({
       id: "invitation-1",
       loanId: "loan-1",
+      loanVersionId: "version-1",
+      purpose: "agreement",
       tokenHash: hashInvitationSecret("token"),
       shortCodeHash: hashInvitationShortCode("123456", "test-pepper"),
       expiresAt: new Date("2026-07-17T12:00:00.000Z"),

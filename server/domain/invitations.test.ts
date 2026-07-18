@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createInvitationSecrets,
   getInvitationAvailability,
+  getInvitationPurposeForStatus,
   hashInvitationSecret,
   hashInvitationShortCode,
 } from "./invitations";
@@ -49,5 +50,13 @@ describe("loan invitations", () => {
         now,
       ),
     ).toBe("revoked");
+  });
+
+  it("maps loan statuses to the only permitted invitation purpose", () => {
+    expect(getInvitationPurposeForStatus("draft")).toBe("agreement");
+    expect(getInvitationPurposeForStatus("invitation_sent")).toBe("agreement");
+    expect(getInvitationPurposeForStatus("active")).toBe("loan_access");
+    expect(getInvitationPurposeForStatus("overdue")).toBe("loan_access");
+    expect(getInvitationPurposeForStatus("closed")).toBeNull();
   });
 });
