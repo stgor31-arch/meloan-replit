@@ -1,3 +1,4 @@
+import React from "react";
 import { MobileLayout } from "@/components/layout";
 import { translations } from "@/lib/store";
 import { Card, CardContent } from "@/components/ui/card";
@@ -5,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRoute } from "wouter";
-import { Calendar, Copy, Check, Bell, Gavel, Star, PartyPopper, Loader2, Send, TrendingDown, Timer, X } from "lucide-react";
+import { Calendar, Bell, Gavel, Star, PartyPopper, Loader2, TrendingDown, Timer, X } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -22,11 +23,31 @@ import {
   getLoanTimeline,
   previewPayment,
   rateLoan,
+  type LoanInvitation,
 } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getLoanStatusPresentation } from "@/lib/loan-status";
+import { InvitationShareDialog } from "@/components/loans/invitation-share-dialog";
 
 type OverpaymentStrategy = "reduce_term" | "reduce_payment";
+
+function getInvitationActionLabel(status: string): string | null {
+  switch (status) {
+    case "draft":
+      return "Создать приглашение";
+    case "change_requested":
+    case "invitation_sent":
+    case "invitation_viewed":
+    case "awaiting_borrower_confirmation":
+      return "Выпустить новую ссылку и код";
+    case "active":
+      return "Дать заёмщику доступ";
+    case "overdue":
+      return "Обновить доступ заёмщика";
+    default:
+      return null;
+  }
+}
 
 interface StrategySheetProps {
   reqId: string;
@@ -119,7 +140,8 @@ export default function MasterLoanDetails() {
   const [, params] = useRoute("/master/loan/:id");
   const loanId = params?.id;
   const { toast } = useToast();
-  const [copied, setCopied] = useState(false);
+  const [invitation, setInvitation] = useState<LoanInvitation | null>(null);
+  const [isInvitationDialogOpen, setIsInvitationDialogOpen] = useState(false);
   const [hoverRating, setHoverRating] = useState(0);
   const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number; strategy?: OverpaymentStrategy; preview?: any } | null>(null);
   const [confirmedAmounts, setConfirmedAmounts] = useState<Record<string, string>>({});
@@ -189,6 +211,22 @@ export default function MasterLoanDetails() {
     onError: () => toast({ title: "Не удалось зафиксировать выдачу", variant: "destructive" }),
   });
 
+  const invitationMutation = useMutation({
+    mutationFn: () => createLoanInvitation(loanId!),
+    onSuccess: (createdInvitation) => {
+      setInvitation(createdInvitation);
+      setIsInvitationDialogOpen(true);
+      queryClient.invalidateQueries({ queryKey: ["/api/loans", loanId] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Не удалось выпустить приглашение",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   if (isLoading || !loan) {
     return (
       <MobileLayout title={t.loan_details} showBack>
@@ -202,24 +240,7 @@ export default function MasterLoanDetails() {
   const relevantRequests = allRequests.filter((r: any) => r.status === "pending");
   const nextScheduledItem = loan.schedule?.find((s: any) => s.status === "upcoming");
   const statusPresentation = getLoanStatusPresentation(loan.status);
-  const shareText = `Приглашение в Meloan: заём на ${loan.amount.toLocaleString()} ₽. Перейдите по ссылке для подтверждения:`;
-
-  const createFreshInviteLink = async () => {
-    const invitation = await createLoanInvitation(loan.id);
-    return `${window.location.origin}/invite/${invitation.token}`;
-  };
-  const handleCopyLink = async () => {
-    const inviteLink = await createFreshInviteLink();
-    navigator.clipboard.writeText(inviteLink);
-    setCopied(true);
-    toast({ title: t.link_copied });
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const shareViaTelegram = async () => {
-    const inviteLink = await createFreshInviteLink();
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(inviteLink)}&text=${encodeURIComponent(shareText)}`, '_blank');
-  };
+  const invitationActionLabel = getInvitationActionLabel(loan.status);
 
   const handleConfirmClick = (req: any) => {
     const confirmedAmount = Number(confirmedAmounts[req.id] ?? req.amount);
@@ -388,31 +409,27 @@ export default function MasterLoanDetails() {
 
             {loan.status !== "closed" && (
                 <div className="space-y-2 pt-2">
+                    {invitationActionLabel && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-muted-foreground">
+                          При новом выпуске предыдущая ссылка и код перестанут работать.
+                        </p>
+                        <Button
+                          className="w-full rounded-2xl"
+                          disabled={invitationMutation.isPending}
+                          onClick={() => invitationMutation.mutate()}
+                          data-testid="button-create-invitation"
+                        >
+                          {invitationMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                          {invitationActionLabel}
+                        </Button>
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="secondary" className="rounded-2xl gap-2" onClick={handleCopyLink} data-testid="button-copy-link">
-                                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                                {t.copy_link}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Скопировать ссылку-приглашение для отправки заемщику</TooltipContent>
-                        </Tooltip>
                         <Button variant="outline" className="rounded-2xl gap-2 border-orange-200 text-orange-600" onClick={() => toast({ title: "Доступно в Expert" })}>
                             <Gavel className="h-4 w-4" />
                             Претензия
                         </Button>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="outline" className="rounded-2xl gap-2 border-blue-200 text-blue-600" onClick={shareViaTelegram} data-testid="button-share-telegram">
-                                <Send className="h-4 w-4" />
-                                Telegram
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Отправить ссылку заемщику через Telegram</TooltipContent>
-                        </Tooltip>
                     </div>
                 </div>
             )}
@@ -466,6 +483,13 @@ export default function MasterLoanDetails() {
         </div>
         {timeline.length > 0 && <section className="space-y-3"><h3 className="text-lg font-semibold">История займа</h3>{timeline.map((event: any) => <div key={event.id} className="rounded-xl border bg-white p-3 text-sm"><strong>{event.type === "payment_confirmed" ? "Платёж подтверждён" : event.type === "loan_closed" ? "Займ закрыт" : event.type === "loan_overdue" ? "Зафиксирована просрочка" : event.type === "discrepancy_reported" ? "Сообщено о расхождении" : "Событие займа"}</strong><p className="text-xs text-slate-500">{new Date(event.createdAt).toLocaleString("ru-RU")}</p></div>)}</section>}
       </div>
+
+      <InvitationShareDialog
+        invitation={invitation}
+        loan={loan}
+        open={isInvitationDialogOpen}
+        onOpenChange={setIsInvitationDialogOpen}
+      />
 
       <AnimatePresence>
         {strategySheet && (

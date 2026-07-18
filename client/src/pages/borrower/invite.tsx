@@ -1,3 +1,4 @@
+import React from "react";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -37,8 +38,13 @@ export default function BorrowerInvite() {
   const loan = invitation?.loan;
 
   useEffect(() => {
-    if (token && invitation) void markInvitationViewed(token);
-  }, [token, invitation]);
+    if (!token || !invitation) return;
+    void markInvitationViewed(token);
+    if (invitation.purpose === "loan_access" && invitation.loan?.id) {
+      setCurrentBorrowerLoanId(invitation.loan.id);
+      setCurrentUser("borrower");
+    }
+  }, [token, invitation, setCurrentBorrowerLoanId, setCurrentUser]);
 
   const acceptMutation = useMutation({
     mutationFn: (borrower: { borrowerPassport: string; borrowerAddress: string }) =>
@@ -71,6 +77,24 @@ export default function BorrowerInvite() {
     return (
       <MobileLayout title="Приглашение недоступно">
         <section className="space-y-4 py-16 text-center"><p className="text-sm text-slate-600">Ссылка недействительна, истекла или была отозвана.</p><Button onClick={() => setLocation("/")}>На главную</Button></section>
+      </MobileLayout>
+    );
+  }
+
+  if (invitation.purpose === "loan_access") {
+    return (
+      <MobileLayout title="Доступ к займу">
+        <section className="space-y-5 py-16 text-center">
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold">Доступ к займу открыт</h1>
+            <p className="text-sm text-slate-600">
+              Займ добавлен в кабинет заёмщика. Условия повторно подтверждать не нужно.
+            </p>
+          </div>
+          <Button className="w-full" onClick={() => setLocation("/borrower/overview")}>
+            Открыть займ
+          </Button>
+        </section>
       </MobileLayout>
     );
   }

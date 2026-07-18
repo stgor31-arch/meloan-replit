@@ -1,5 +1,13 @@
 import { apiRequest } from "./queryClient";
 
+export interface LoanInvitation {
+  id: string;
+  purpose: "agreement" | "loan_access";
+  token: string;
+  shortCode: string;
+  expiresAt: string;
+}
+
 export async function getMyProfile() {
   const res = await fetch("/api/my-profile", { credentials: "include" });
   if (!res.ok) {
@@ -74,13 +82,13 @@ export async function requestLoanQuote(data: {
 export async function createLoanInvitation(
   loanId: string,
   expiresInHours = 72,
-) {
+): Promise<LoanInvitation> {
   const res = await apiRequest(
     "POST",
     `/api/loans/${loanId}/invitations`,
     { expiresInHours },
   );
-  return res.json();
+  return res.json() as Promise<LoanInvitation>;
 }
 
 export async function getInvitation(token: string) {
