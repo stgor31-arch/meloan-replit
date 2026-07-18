@@ -2,6 +2,7 @@
 
 import React from "react";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/test/render";
 import Welcome from "./welcome";
@@ -29,38 +30,53 @@ describe("Welcome", () => {
     setLocation.mockClear();
   });
 
-  it("explains the product before asking the user to choose a role", () => {
+  it("explains the service role before asking the user to choose a role", () => {
     renderWithQueryClient(<Welcome />);
 
     expect(
       screen.getByRole("heading", {
-        name: "Частные займы с понятными условиями и историей платежей",
+        name: "Оформляйте договорённости и ведите частные займы в одном месте",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Расчёт до подтверждения")).toBeInTheDocument();
-    expect(screen.getByText("Единый график для обеих сторон")).toBeInTheDocument();
     expect(
-      screen.getByText("История подтверждённых платежей"),
+      screen.getByText(
+        "Meloan помогает оформить условия, вести график и сохранять историю. Мы не выдаём деньги и не являемся кредитором.",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("offers explicit lender and borrower paths", () => {
+  it("keeps explicit lender and borrower routes in a first-viewport CTA panel", async () => {
+    const user = userEvent.setup();
     renderWithQueryClient(<Welcome />);
 
-    expect(
-      screen.getByRole("button", { name: /я даю деньги/i }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: /я беру деньги/i }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: /как работает meloan/i }),
-    ).toBeVisible();
+    const rolePanel = screen.getByRole("region", { name: "Выберите роль" });
+    const lender = screen.getByRole("button", { name: /я даю деньги/i });
+    const borrower = screen.getByRole("button", { name: /я беру деньги/i });
+
+    expect(rolePanel).toHaveClass("fixed", "bottom-0");
+    expect(lender).toBeVisible();
+    expect(borrower).toBeVisible();
+
+    await user.click(lender);
+    expect(setLocation).toHaveBeenLastCalledWith("/login");
+
+    await user.click(borrower);
+    expect(setLocation).toHaveBeenLastCalledWith("/borrower/login");
   });
 
-  it("does not render social-story counters or an early tariff upsell", () => {
+  it("removes the old stacked feature sections and social-story counters", () => {
     renderWithQueryClient(<Welcome />);
 
+    expect(screen.queryByText("Расчёт до подтверждения")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Единый график для обеих сторон"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("История подтверждённых платежей"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Как работает Meloan$/i }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Подбери тариф")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/лайк/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/комментар/i)).not.toBeInTheDocument();
