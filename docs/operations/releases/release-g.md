@@ -105,10 +105,13 @@ scp /tmp/meloan-c85ab89.tar.gz "$AUTHORIZED_VPS:/tmp/meloan-c85ab89.tar.gz"
 On the authorized VPS, verify the received bytes before extraction, create a new versioned directory on the same filesystem as `/var/www/meloan`, copy the protected environment file without printing it, enforce the canonical public URL in the copy, and build/test the staged release:
 
 ```bash
+set -Eeuo pipefail
 RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
 ARTIFACT='/tmp/meloan-c85ab89.tar.gz'
 EXPECTED_SHA256='d50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972'
 STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
+systemctl is-active --quiet meloan.service
+test "$(curl -fsS -o /dev/null -w '%{http_code}' https://meloan.ru/)" = '200'
 test "$(stat -c '%s' "$ARTIFACT")" = '24415644'
 printf '%s  %s\n' "$EXPECTED_SHA256" "$ARTIFACT" | sha256sum -c -
 test ! -e "$STAGING_DIR"
@@ -127,21 +130,83 @@ npm run check
 npm test
 npm run build
 chown -R www-data:www-data "$STAGING_DIR"
+systemctl is-active --quiet meloan.service
+test "$(curl -fsS -o /dev/null -w '%{http_code}' https://meloan.ru/)" = '200'
 ```
 
-Do not continue if the size/checksum differs, staging tests or build fail, or `.env.production` cannot be copied securely. Before migration, confirm the external Yandex application has exactly `https://meloan.ru/api/auth/yandex/callback` registered.
+The current `/var/www/meloan` and `meloan.service` remain in place and serving throughout archive verification, extraction, environment preparation, dependency installation, checks, tests, and build. Do not continue if the size/checksum differs, staging tests or build fail, `.env.production` cannot be copied securely, or either live-service check fails. Before stopping Meloan, confirm the external Yandex application has exactly `https://meloan.ru/api/auth/yandex/callback` registered.
 
-### 4. Check and apply migration `0012`
+### 4. Stop only Meloan, apply migration `0012`, and perform a controlled stopped-service switch
+
+Run this block as one root shell after recording the verified `BACKUP_TS`. `set -Eeuo pipefail` makes every failed gate a hard stop. The recovery handler restarts the unchanged application when the migration has not been applied. Once migration `0012` has been applied, any failure restores the previous application path but deliberately leaves Meloan stopped until the matching database backup is restored using the first rollback procedure below.
 
 ```bash
+set -Eeuo pipefail
 RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
 STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
+SWITCH_TS="$(date +%F-%H%M%S)"
+OLD_APP="/var/www/meloan-prev-$SWITCH_TS"
+FAILED_APP="/var/www/meloan-failed-$SWITCH_TS"
+MIGRATION_APPLIED=0
+
+recover_before_exit() {
+  local rc="${1:-1}"
+  trap - ERR INT TERM
+  systemctl stop meloan.service >/dev/null 2>&1 || true
+
+  if [[ -d "$OLD_APP" ]]; then
+    if [[ -e /var/www/meloan ]]; then
+      mv /var/www/meloan "$FAILED_APP" || true
+    fi
+    if [[ ! -e /var/www/meloan ]]; then
+      mv "$OLD_APP" /var/www/meloan || true
+    fi
+  fi
+
+  if [[ "$MIGRATION_APPLIED" == '0' && -d /var/www/meloan ]]; then
+    chown -R www-data:www-data /var/www/meloan || true
+    chown root:www-data /var/www/meloan/.env.production || true
+    chmod 640 /var/www/meloan/.env.production || true
+    systemctl start meloan.service || true
+  else
+    printf '%s\n' 'Migration 0012 may be applied; previous app path restored and Meloan remains stopped. Restore the approved database backup before starting it.' >&2
+  fi
+  exit "$rc"
+}
+
+trap 'recover_before_exit $?' ERR
+trap 'recover_before_exit 130' INT
+trap 'recover_before_exit 143' TERM
+
+test -d "$STAGING_DIR/dist"
+test -f "$STAGING_DIR/.env.production"
+test ! -e "$OLD_APP"
+test ! -e "$FAILED_APP"
+systemctl is-active --quiet meloan.service
+systemctl is-active --quiet fullfridge.service
+systemctl is-active --quiet nginx.service
+systemctl is-active --quiet postgresql.service
+FULLFRIDGE_RESTARTS_BEFORE="$(systemctl show fullfridge.service -p NRestarts --value)"
+
+systemctl stop meloan.service
+if systemctl is-active --quiet meloan.service; then
+  printf '%s\n' 'meloan.service did not stop; aborting before migration.' >&2
+  exit 1
+fi
+test "$(systemctl is-active meloan.service || true)" = 'inactive'
+systemctl is-active --quiet fullfridge.service
+systemctl is-active --quiet nginx.service
+systemctl is-active --quiet postgresql.service
+
 cd "$STAGING_DIR"
 set -a
 . "$STAGING_DIR/.env.production"
 set +a
-npm run db:migrate -- --status
+PRE_STATUS_OUTPUT="$(npm run db:migrate -- --status)"
+printf '%s\n' "$PRE_STATUS_OUTPUT"
+printf '%s\n' "$PRE_STATUS_OUTPUT" | grep -F '0012_add_invitation_purpose.sql'
 MIGRATE_OUTPUT="$(npm run db:migrate)"
+MIGRATION_APPLIED=1
 printf '%s\n' "$MIGRATE_OUTPUT"
 printf '%s\n' "$MIGRATE_OUTPUT" | grep -F '0012_add_invitation_purpose.sql'
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT filename, checksum FROM schema_migrations WHERE filename='0012_add_invitation_purpose.sql';"
@@ -149,40 +214,42 @@ test "$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM schem
 STATUS_OUTPUT="$(npm run db:migrate -- --status)"
 printf '%s\n' "$STATUS_OUTPUT"
 printf '%s\n' "$STATUS_OUTPUT" | grep -F '"pending": []'
-```
 
-The migration apply output must include `0012_add_invitation_purpose.sql`. The explicit `SELECT filename, checksum ...` query must return exactly one row, enforced by the following count assertion. The final `--status` output is only required to show `"pending": []`; dry-run status intentionally returns an empty `applied` array. Stop on checksum drift or any migration error; never substitute `db:push`.
-
-### 5. Atomically switch the application and restart only Meloan
-
-```bash
-RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
-STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
-SWITCH_TS="$(date +%F-%H%M%S)"
-OLD_APP="/var/www/meloan-prev-$SWITCH_TS"
-test -d "$STAGING_DIR/dist"
-test -f "$STAGING_DIR/.env.production"
 mv /var/www/meloan "$OLD_APP"
-mv "$STAGING_DIR" /var/www/meloan
-systemctl restart meloan.service
+if ! mv "$STAGING_DIR" /var/www/meloan; then
+  mv "$OLD_APP" /var/www/meloan
+  recover_before_exit 1
+fi
+
+chown -R www-data:www-data /var/www/meloan
+chown root:www-data /var/www/meloan/.env.production
+chmod 640 /var/www/meloan/.env.production
+test "$(stat -c '%U:%G %a' /var/www/meloan/.env.production)" = 'root:www-data 640'
+
+systemctl start meloan.service
 systemctl is-active --quiet meloan.service
-journalctl -u meloan.service --since '10 minutes ago' --no-pager
-printf 'Retained previous application: %s\n' "$OLD_APP"
-```
-
-Both application directories are on `/var/www`, so the rename switch remains on one filesystem and the old application is retained for rollback. Record `OLD_APP`. Do not restart PostgreSQL, nginx, `fullfridge.service`, or any unrelated service.
-
-### 6. Meloan smoke gates
-
-```bash
 test "$(curl -fsS -o /dev/null -w '%{http_code}' https://meloan.ru/)" = '200'
 curl -fsS https://meloan.ru/api/auth/providers | jq -e '.yandex == true'
 YANDEX_LOCATION="$(curl -fsS -D - -o /dev/null https://meloan.ru/api/auth/yandex | awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}')"
 printf '%s\n' "$YANDEX_LOCATION" | grep -F 'redirect_uri=https%3A%2F%2Fmeloan.ru%2Fapi%2Fauth%2Fyandex%2Fcallback'
+systemctl is-active --quiet fullfridge.service
+systemctl is-active --quiet nginx.service
+systemctl is-active --quiet postgresql.service
+test "$(systemctl show fullfridge.service -p NRestarts --value)" = "$FULLFRIDGE_RESTARTS_BEFORE"
+test "$(curl -fsS -o /dev/null -w '%{http_code}' https://fullfridge.ru/)" = '200'
 journalctl -u meloan.service --since '10 minutes ago' --no-pager
+
+trap - ERR INT TERM
+printf 'Retained previous application: %s\n' "$OLD_APP"
 ```
 
-Then, in an authenticated controlled test session:
+The migration apply output must include `0012_add_invitation_purpose.sql`. The explicit `SELECT filename, checksum ...` query must return exactly one row, enforced by the following count assertion. The final `--status` output is only required to show `"pending": []`; dry-run status intentionally returns an empty `applied` array. Never substitute `db:push`.
+
+The two renames are a controlled stopped-service switch, not an atomic operation. Failure of the second rename explicitly restores `$OLD_APP` to `/var/www/meloan` before exit. Any later automated gate failure invokes the same recovery handler. Record `OLD_APP`; do not restart PostgreSQL, nginx, `fullfridge.service`, or any unrelated service. Only `meloan.service` is stopped and started.
+
+### 5. Complete controlled smoke gates
+
+The automated root, provider, Yandex Location, logs, and Full Fridge isolation gates run before the recovery traps are removed. Then, in an authenticated controlled test session:
 
 - create or reissue exactly one invitation on an approved controlled loan;
 - confirm the UI shows the single returned link and exact six-digit code;
@@ -194,36 +261,77 @@ Then, in an authenticated controlled test session:
 
 Do not create a payment or a real production loan for this smoke.
 
-### 7. Full Fridge isolation gate
-
-```bash
-systemctl is-active --quiet fullfridge.service
-test "$(systemctl show fullfridge.service -p NRestarts --value)" = "$FULLFRIDGE_RESTARTS_BEFORE"
-test "$(curl -fsS -o /dev/null -w '%{http_code}' https://fullfridge.ru/)" = '200'
-```
-
-All three checks must pass after Meloan deployment.
-
 ## Rollback
 
 Rollback is mandatory if migration/status checks fail, Meloan does not start, the OAuth redirect is non-canonical, invitation access regresses, existing loan projections change unexpectedly, Meloan smoke fails, or the Full Fridge isolation gate fails.
 
-Replace `<approved-backup-timestamp>` only with the verified `BACKUP_TS` recorded before deployment. Stop only Meloan, restore both matching artifacts, then start and smoke both sites:
+### Migration applied but switch/start/automated smoke failed
+
+The cutover recovery handler restores the previous application path and leaves `meloan.service` stopped whenever `MIGRATION_APPLIED=1`. Do not start the restored previous application against the migrated database. Replace the placeholder only with the verified `BACKUP_TS`, restore the matching database first, restore ownership and the protected environment mode, then start only Meloan:
 
 ```bash
-systemctl stop meloan.service
-mv /var/www/meloan "/var/www/meloan-failed-$(date +%F-%H%M%S)"
-tar -C /var/www -xzf '/var/backups/meloan/app-<approved-backup-timestamp>.tgz'
-chown -R www-data:www-data /var/www/meloan
+set -Eeuo pipefail
+BACKUP_TS='<approved-backup-timestamp>'
+if systemctl is-active --quiet meloan.service; then
+  printf '%s\n' 'Meloan must remain stopped until database restore completes.' >&2
+  exit 1
+fi
+test "$(systemctl is-active meloan.service || true)" = 'inactive'
+test -d /var/www/meloan
 set -a
 . /var/www/meloan/.env.production
 set +a
-pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" '/var/backups/meloan/db-<approved-backup-timestamp>.dump'
+pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" "/var/backups/meloan/db-$BACKUP_TS.dump"
+chown -R www-data:www-data /var/www/meloan
+chown root:www-data /var/www/meloan/.env.production
+chmod 640 /var/www/meloan/.env.production
+test "$(stat -c '%U:%G %a' /var/www/meloan/.env.production)" = 'root:www-data 640'
 systemctl start meloan.service
 systemctl is-active --quiet meloan.service
 test "$(curl -fsS -o /dev/null -w '%{http_code}' https://meloan.ru/)" = '200'
 systemctl is-active --quiet fullfridge.service
+systemctl is-active --quiet nginx.service
+systemctl is-active --quiet postgresql.service
 test "$(curl -fsS -o /dev/null -w '%{http_code}' https://fullfridge.ru/)" = '200'
 ```
 
-After rollback, recheck migration status and the controlled existing-loan invariants. Do not restart Full Fridge as part of rollback.
+### Later rollback after a completed switch
+
+Use the recorded retained application path. Stop only Meloan, move the failed candidate aside, restore the retained previous path, restore the matching pre-migration database, repair ownership and environment permissions, then start only Meloan:
+
+```bash
+set -Eeuo pipefail
+BACKUP_TS='<approved-backup-timestamp>'
+OLD_APP='<recorded-/var/www/meloan-prev-path>'
+FAILED_APP="/var/www/meloan-failed-rollback-$(date +%F-%H%M%S)"
+test -d "$OLD_APP"
+systemctl stop meloan.service
+if systemctl is-active --quiet meloan.service; then
+  printf '%s\n' 'meloan.service did not stop; rollback aborted before filesystem changes.' >&2
+  exit 1
+fi
+test "$(systemctl is-active meloan.service || true)" = 'inactive'
+mv /var/www/meloan "$FAILED_APP"
+if ! mv "$OLD_APP" /var/www/meloan; then
+  mv "$FAILED_APP" /var/www/meloan
+  printf '%s\n' 'Previous application rename failed; candidate path restored and Meloan remains stopped.' >&2
+  exit 1
+fi
+set -a
+. /var/www/meloan/.env.production
+set +a
+pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" "/var/backups/meloan/db-$BACKUP_TS.dump"
+chown -R www-data:www-data /var/www/meloan
+chown root:www-data /var/www/meloan/.env.production
+chmod 640 /var/www/meloan/.env.production
+test "$(stat -c '%U:%G %a' /var/www/meloan/.env.production)" = 'root:www-data 640'
+systemctl start meloan.service
+systemctl is-active --quiet meloan.service
+test "$(curl -fsS -o /dev/null -w '%{http_code}' https://meloan.ru/)" = '200'
+systemctl is-active --quiet fullfridge.service
+systemctl is-active --quiet nginx.service
+systemctl is-active --quiet postgresql.service
+test "$(curl -fsS -o /dev/null -w '%{http_code}' https://fullfridge.ru/)" = '200'
+```
+
+After either rollback, recheck migration status and controlled existing-loan invariants. Do not restart Full Fridge, nginx, or PostgreSQL as part of rollback.
