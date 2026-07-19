@@ -204,7 +204,8 @@ set -a
 set +a
 PRE_STATUS_OUTPUT="$(npm run db:migrate -- --status)"
 printf '%s\n' "$PRE_STATUS_OUTPUT"
-printf '%s\n' "$PRE_STATUS_OUTPUT" | grep -F '0012_add_invitation_purpose.sql'
+PRE_STATUS_JSON="$(printf '%s\n' "$PRE_STATUS_OUTPUT" | sed -n '/^{/,$p')"
+printf '%s\n' "$PRE_STATUS_JSON" | jq -e '.pending == ["0012_add_invitation_purpose.sql"]'
 MIGRATE_OUTPUT="$(npm run db:migrate)"
 MIGRATION_APPLIED=1
 printf '%s\n' "$MIGRATE_OUTPUT"
@@ -213,7 +214,8 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT filename, checksum FROM schem
 test "$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM schema_migrations WHERE filename='0012_add_invitation_purpose.sql';")" = '1'
 STATUS_OUTPUT="$(npm run db:migrate -- --status)"
 printf '%s\n' "$STATUS_OUTPUT"
-printf '%s\n' "$STATUS_OUTPUT" | grep -F '"pending": []'
+STATUS_JSON="$(printf '%s\n' "$STATUS_OUTPUT" | sed -n '/^{/,$p')"
+printf '%s\n' "$STATUS_JSON" | jq -e '.pending == []'
 
 mv /var/www/meloan "$OLD_APP"
 if ! mv "$STAGING_DIR" /var/www/meloan; then
@@ -243,7 +245,7 @@ trap - ERR INT TERM
 printf 'Retained previous application: %s\n' "$OLD_APP"
 ```
 
-The migration apply output must include `0012_add_invitation_purpose.sql`. The explicit `SELECT filename, checksum ...` query must return exactly one row, enforced by the following count assertion. The final `--status` output is only required to show `"pending": []`; dry-run status intentionally returns an empty `applied` array. Never substitute `db:push`.
+The pre-migration status must contain exactly one pending file, `0012_add_invitation_purpose.sql`; any other pending migration is a hard stop. The migration apply output must include `0012_add_invitation_purpose.sql`. The explicit `SELECT filename, checksum ...` query must return exactly one row, enforced by the following count assertion. The final `--status` output is only required to show `"pending": []`; dry-run status intentionally returns an empty `applied` array. Never substitute `db:push`.
 
 The two renames are a controlled stopped-service switch, not an atomic operation. Failure of the second rename explicitly restores `$OLD_APP` to `/var/www/meloan` before exit. Any later automated gate failure invokes the same recovery handler. Record `OLD_APP`; do not restart PostgreSQL, nginx, `fullfridge.service`, or any unrelated service. Only `meloan.service` is stopped and started.
 
