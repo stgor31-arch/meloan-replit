@@ -61,6 +61,7 @@ describe("agreement acceptance routes", () => {
     expect(response.body).toEqual({
       message: "Invitation does not require agreement",
     });
+    expect(response.headers["cache-control"]).toBe("no-store, private");
     expect(hasBorrowerAccess).not.toHaveBeenCalled();
   });
 });

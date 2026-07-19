@@ -1,7 +1,10 @@
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { hashInvitationSecret } from "../domain/invitations";
-import type { InvitationRepository } from "./invitations";
+import {
+  preventInvitationCaching,
+  type InvitationRepository,
+} from "./invitations";
 import {
   acceptVersionedLoanTerms,
   confirmDisbursementReceipt,
@@ -40,7 +43,7 @@ export function registerAcceptanceRoutes(
   app: Express,
   dependencies: AcceptanceRouteDependencies,
 ): void {
-  app.post("/api/invitations/:token/accept", async (req, res) => {
+  app.post("/api/invitations/:token/accept", preventInvitationCaching, async (req, res) => {
     try {
       const invitation = await dependencies.invitations.findByTokenHash(
         hashInvitationSecret(req.params.token),
@@ -67,30 +70,34 @@ export function registerAcceptanceRoutes(
     }
   });
 
-  app.post("/api/invitations/:token/request-change", async (req, res) => {
-    try {
-      const invitation = await dependencies.invitations.findByTokenHash(
-        hashInvitationSecret(req.params.token),
-      );
-      if (!invitation) return res.status(404).json({ message: "Invitation unavailable" });
-      if (invitation.purpose === "loan_access") {
-        return res.status(409).json({ message: "Invitation does not require agreement" });
+  app.post(
+    "/api/invitations/:token/request-change",
+    preventInvitationCaching,
+    async (req, res) => {
+      try {
+        const invitation = await dependencies.invitations.findByTokenHash(
+          hashInvitationSecret(req.params.token),
+        );
+        if (!invitation) return res.status(404).json({ message: "Invitation unavailable" });
+        if (invitation.purpose === "loan_access") {
+          return res.status(409).json({ message: "Invitation does not require agreement" });
+        }
+        if (!(await dependencies.hasBorrowerAccess(req, invitation.loanId))) {
+          return res.status(403).json({ message: "Invitation required" });
+        }
+        const { reason } = reasonSchema.parse(req.body);
+        res.json(await requestLoanTermsChange(dependencies.repository, {
+          invitationId: invitation.id,
+          reason,
+        }));
+      } catch {
+        console.error("Request loan change failed");
+        res.status(409).json({ message: "Change cannot be requested" });
       }
-      if (!(await dependencies.hasBorrowerAccess(req, invitation.loanId))) {
-        return res.status(403).json({ message: "Invitation required" });
-      }
-      const { reason } = reasonSchema.parse(req.body);
-      res.json(await requestLoanTermsChange(dependencies.repository, {
-        invitationId: invitation.id,
-        reason,
-      }));
-    } catch {
-      console.error("Request loan change failed");
-      res.status(409).json({ message: "Change cannot be requested" });
-    }
-  });
+    },
+  );
 
-  app.post("/api/invitations/:token/reject", async (req, res) => {
+  app.post("/api/invitations/:token/reject", preventInvitationCaching, async (req, res) => {
     try {
       const invitation = await dependencies.invitations.findByTokenHash(
         hashInvitationSecret(req.params.token),

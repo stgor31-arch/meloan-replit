@@ -141,8 +141,7 @@ export const loanInvitations = pgTable("loan_invitations", {
   shortCodeHash: varchar("short_code_hash").notNull(),
   purpose: varchar("purpose")
     .$type<InvitationPurpose>()
-    .notNull()
-    .default("agreement"),
+    .notNull(),
   expiresAt: timestamp("expires_at").notNull(),
   revokedAt: timestamp("revoked_at"),
   viewedAt: timestamp("viewed_at"),

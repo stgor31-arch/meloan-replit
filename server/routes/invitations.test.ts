@@ -1,4 +1,5 @@
 import request from "supertest";
+import type { Response } from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createTestApp } from "../test/app-factory";
 import {
@@ -86,6 +87,10 @@ function register(
   return { ...testApp, grantBorrowerAccess, promoteBorrowerAccess };
 }
 
+function expectNoStore(response: Response): void {
+  expect(response.headers["cache-control"]).toBe("no-store, private");
+}
+
 describe("invitation routes", () => {
   it("returns raw secrets once but stores only their hashes", async () => {
     const repository = createRepository();
@@ -96,6 +101,7 @@ describe("invitation routes", () => {
       .send({ expiresInHours: 24 })
       .expect(201);
 
+    expectNoStore(response);
     expect(response.body.token).toBeTruthy();
     expect(response.body.shortCode).toMatch(/^\d{6}$/);
     expect(response.body.purpose).toBe("agreement");
@@ -126,6 +132,7 @@ describe("invitation routes", () => {
     const { app, grantBorrowerAccess, promoteBorrowerAccess } = register(repository);
 
     const response = await request(app).get("/api/invitations/valid-token").expect(200);
+    expectNoStore(response);
     expect(response.body.purpose).toBe("agreement");
     expect(grantBorrowerAccess).toHaveBeenCalledWith(
       expect.anything(),
@@ -181,6 +188,7 @@ describe("invitation routes", () => {
       .send({ phone: "+79990000000", code: "123456" })
       .expect(200);
 
+    expectNoStore(response);
     expect(response.body.purpose).toBe("loan_access");
     expect(promoteBorrowerAccess).toHaveBeenCalledWith(
       expect.anything(),
@@ -234,7 +242,25 @@ describe("invitation routes", () => {
 
     const first = await request(app).get("/api/invitations/unknown-a").expect(404);
     const second = await request(app).get("/api/invitations/unknown-b").expect(404);
+    expectNoStore(first);
+    expectNoStore(second);
     expect(first.body).toEqual(second.body);
+  });
+
+  it("prevents caching invalid creation and code-lookup errors", async () => {
+    const { app } = register(createRepository());
+
+    const creation = await request(app)
+      .post("/api/loans/loan-1/invitations")
+      .send({ expiresInHours: 0 })
+      .expect(400);
+    const lookup = await request(app)
+      .post("/api/invitations/lookup-code")
+      .send({ phone: "invalid", code: "secret" })
+      .expect(400);
+
+    expectNoStore(creation);
+    expectNoStore(lookup);
   });
 
   it("rate limits phone and short-code lookup", async () => {

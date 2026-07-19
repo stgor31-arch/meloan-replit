@@ -57,6 +57,11 @@ const lookupCodeSchema = z.object({
 
 const unavailableBody = { message: "Invitation unavailable" };
 
+export const preventInvitationCaching: RequestHandler = (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  next();
+};
+
 function normalizePhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   return digits.length >= 10 ? `+7${digits.slice(-10)}` : phone.trim();
@@ -71,32 +76,39 @@ export function registerInvitationRoutes(
     dependencies.lookupRateLimiter ??
     createFixedWindowRateLimiter({ limit: 5, windowMs: 15 * 60_000 });
 
-  app.post("/api/loans/:id/invitations", dependencies.requireAuth, async (req, res) => {
-    try {
-      const userId = dependencies.getUserId(req);
-      if (!(await dependencies.verifyLoanOwner(userId, req.params.id))) {
-        return res.status(403).json({ message: "Forbidden" });
+  app.use("/api/invitations", preventInvitationCaching);
+
+  app.post(
+    "/api/loans/:id/invitations",
+    preventInvitationCaching,
+    dependencies.requireAuth,
+    async (req, res) => {
+      try {
+        const userId = dependencies.getUserId(req);
+        if (!(await dependencies.verifyLoanOwner(userId, req.params.id))) {
+          return res.status(403).json({ message: "Forbidden" });
+        }
+        const { expiresInHours } = createInvitationSchema.parse(req.body);
+        const secrets = createInvitationSecrets(dependencies.shortCodePepper);
+        const createdAt = now();
+        const invitation = await dependencies.repository.create({
+          loanId: req.params.id,
+          tokenHash: secrets.tokenHash,
+          shortCodeHash: secrets.shortCodeHash,
+          expiresAt: new Date(createdAt.getTime() + expiresInHours * 60 * 60_000),
+        });
+        res.status(201).json({
+          id: invitation.id,
+          purpose: invitation.purpose,
+          token: secrets.token,
+          shortCode: secrets.shortCode,
+          expiresAt: invitation.expiresAt,
+        });
+      } catch {
+        res.status(400).json({ message: "Unable to create invitation" });
       }
-      const { expiresInHours } = createInvitationSchema.parse(req.body);
-      const secrets = createInvitationSecrets(dependencies.shortCodePepper);
-      const createdAt = now();
-      const invitation = await dependencies.repository.create({
-        loanId: req.params.id,
-        tokenHash: secrets.tokenHash,
-        shortCodeHash: secrets.shortCodeHash,
-        expiresAt: new Date(createdAt.getTime() + expiresInHours * 60 * 60_000),
-      });
-      res.status(201).json({
-        id: invitation.id,
-        purpose: invitation.purpose,
-        token: secrets.token,
-        shortCode: secrets.shortCode,
-        expiresAt: invitation.expiresAt,
-      });
-    } catch (error) {
-      res.status(400).json({ message: "Unable to create invitation" });
-    }
-  });
+    },
+  );
 
   app.get("/api/invitations/:token", async (req, res) => {
     const invitation = await dependencies.repository.findByTokenHash(
