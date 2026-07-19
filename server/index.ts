@@ -4,6 +4,7 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import { createApiRequestLogger } from "./middleware/request-logging";
 import { setSecurityHeaders } from "./middleware/authorization";
+import { setSensitiveInvitationCacheControl } from "./middleware/invitation-cache";
 
 const app = express();
 const httpServer = createServer(app);
@@ -13,6 +14,8 @@ declare module "http" {
     rawBody: unknown;
   }
 }
+
+app.use(setSensitiveInvitationCacheControl);
 
 app.use(
   express.json({

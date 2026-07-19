@@ -11,6 +11,7 @@ import {
   createFixedWindowRateLimiter,
   type FixedWindowRateLimiter,
 } from "../middleware/rate-limit";
+import { setSensitiveInvitationCacheControl } from "../middleware/invitation-cache";
 
 export interface StoredInvitation {
   id: string;
@@ -57,11 +58,6 @@ const lookupCodeSchema = z.object({
 
 const unavailableBody = { message: "Invitation unavailable" };
 
-export const preventInvitationCaching: RequestHandler = (_req, res, next) => {
-  res.setHeader("Cache-Control", "no-store, private");
-  next();
-};
-
 function normalizePhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   return digits.length >= 10 ? `+7${digits.slice(-10)}` : phone.trim();
@@ -76,11 +72,11 @@ export function registerInvitationRoutes(
     dependencies.lookupRateLimiter ??
     createFixedWindowRateLimiter({ limit: 5, windowMs: 15 * 60_000 });
 
-  app.use("/api/invitations", preventInvitationCaching);
+  app.use(setSensitiveInvitationCacheControl);
 
   app.post(
     "/api/loans/:id/invitations",
-    preventInvitationCaching,
+    setSensitiveInvitationCacheControl,
     dependencies.requireAuth,
     async (req, res) => {
       try {

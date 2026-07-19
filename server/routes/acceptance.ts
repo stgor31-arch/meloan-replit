@@ -1,10 +1,8 @@
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { hashInvitationSecret } from "../domain/invitations";
-import {
-  preventInvitationCaching,
-  type InvitationRepository,
-} from "./invitations";
+import { setSensitiveInvitationCacheControl } from "../middleware/invitation-cache";
+import type { InvitationRepository } from "./invitations";
 import {
   acceptVersionedLoanTerms,
   confirmDisbursementReceipt,
@@ -43,7 +41,7 @@ export function registerAcceptanceRoutes(
   app: Express,
   dependencies: AcceptanceRouteDependencies,
 ): void {
-  app.post("/api/invitations/:token/accept", preventInvitationCaching, async (req, res) => {
+  app.post("/api/invitations/:token/accept", setSensitiveInvitationCacheControl, async (req, res) => {
     try {
       const invitation = await dependencies.invitations.findByTokenHash(
         hashInvitationSecret(req.params.token),
@@ -72,7 +70,7 @@ export function registerAcceptanceRoutes(
 
   app.post(
     "/api/invitations/:token/request-change",
-    preventInvitationCaching,
+    setSensitiveInvitationCacheControl,
     async (req, res) => {
       try {
         const invitation = await dependencies.invitations.findByTokenHash(
@@ -97,7 +95,7 @@ export function registerAcceptanceRoutes(
     },
   );
 
-  app.post("/api/invitations/:token/reject", preventInvitationCaching, async (req, res) => {
+  app.post("/api/invitations/:token/reject", setSensitiveInvitationCacheControl, async (req, res) => {
     try {
       const invitation = await dependencies.invitations.findByTokenHash(
         hashInvitationSecret(req.params.token),
