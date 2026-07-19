@@ -5,6 +5,8 @@
 - Status: local candidate verified; production deployment and all production smoke checks are pending final whole-branch review.
 - Logical range: `511e0bc0f929b2beef3c1c2175da1294a15edc34..c85ab89b00161df6fb7c62f44225d2ee37e8eece` (`511e0bc..c85ab89`, 12 commits).
 - Candidate SHA: `c85ab89b00161df6fb7c62f44225d2ee37e8eece`.
+- Reviewed runtime artifact: `/tmp/meloan-c85ab89.tar.gz`, exactly `24,415,644` bytes.
+- Reviewed runtime artifact SHA-256: `d50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972`.
 - Scope: canonical OAuth callback construction, production URL validation, durable borrower-access invitations, deterministic invitation sharing, and mobile story onboarding with first-viewport role CTAs.
 - Database change: the thirteenth tracked migration, `migrations/0012_add_invitation_purpose.sql`, adds and backfills the non-null invitation purpose (`agreement | loan_access`), adds the check constraint, and removes the temporary default. It does not rewrite invitation token or short-code hashes.
 - Required production environment: `PUBLIC_APP_URL=https://meloan.ru`.
@@ -30,6 +32,19 @@ git diff --check
 ```
 
 The HTTP-route tests and the `tsx` build IPC pipe required local-listener permission in the managed sandbox. They did not connect to production or any external service.
+
+## Reproducible runtime artifact
+
+From the reviewed repository, recreate and verify the exact candidate archive locally:
+
+```bash
+cd '/Users/stanislavgorodilov/Documents/New project/meloan-replit/.worktrees/meloan-full-upgrade'
+git archive --format=tar.gz --output=/tmp/meloan-c85ab89.tar.gz c85ab89b00161df6fb7c62f44225d2ee37e8eece
+test "$(stat -f '%z' /tmp/meloan-c85ab89.tar.gz)" = '24415644'
+printf '%s  %s\n' 'd50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972' '/tmp/meloan-c85ab89.tar.gz' | shasum -a 256 -c -
+```
+
+This archive intentionally pins the runtime candidate `c85ab89`; the later Release G evidence commits change documentation only.
 
 ## Mobile and interaction evidence
 
@@ -78,44 +93,84 @@ sha256sum "/var/backups/meloan/db-$BACKUP_TS.dump" "/var/backups/meloan/app-$BAC
 
 Stop if either archive is missing, empty, unverifiable, or its checksum was not recorded.
 
-### 3. Install the reviewed artifact and enforce the canonical origin
+### 3. Transfer, verify, and build the reviewed artifact in a versioned staging directory
 
-After installing the exact reviewed artifact at `/var/www/meloan`, update only the public URL entry without printing other environment values:
+From the local reviewed worktree, transfer only the checksum-pinned archive to the owner-authorized VPS:
 
 ```bash
-if grep -q '^PUBLIC_APP_URL=' /var/www/meloan/.env.production; then
-  sed -i 's#^PUBLIC_APP_URL=.*#PUBLIC_APP_URL=https://meloan.ru#' /var/www/meloan/.env.production
-else
-  printf '%s\n' 'PUBLIC_APP_URL=https://meloan.ru' >> /var/www/meloan/.env.production
-fi
-grep -qx 'PUBLIC_APP_URL=https://meloan.ru' /var/www/meloan/.env.production
+AUTHORIZED_VPS='root@<authorized-vps-host>'
+scp /tmp/meloan-c85ab89.tar.gz "$AUTHORIZED_VPS:/tmp/meloan-c85ab89.tar.gz"
 ```
 
-Before continuing, confirm the external Yandex application has exactly `https://meloan.ru/api/auth/yandex/callback` registered.
+On the authorized VPS, verify the received bytes before extraction, create a new versioned directory on the same filesystem as `/var/www/meloan`, copy the protected environment file without printing it, enforce the canonical public URL in the copy, and build/test the staged release:
+
+```bash
+RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
+ARTIFACT='/tmp/meloan-c85ab89.tar.gz'
+EXPECTED_SHA256='d50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972'
+STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
+test "$(stat -c '%s' "$ARTIFACT")" = '24415644'
+printf '%s  %s\n' "$EXPECTED_SHA256" "$ARTIFACT" | sha256sum -c -
+test ! -e "$STAGING_DIR"
+install -d -m 755 "$STAGING_DIR"
+tar -xzf "$ARTIFACT" -C "$STAGING_DIR"
+install -o root -g www-data -m 640 /var/www/meloan/.env.production "$STAGING_DIR/.env.production"
+if grep -q '^PUBLIC_APP_URL=' "$STAGING_DIR/.env.production"; then
+  sed -i 's#^PUBLIC_APP_URL=.*#PUBLIC_APP_URL=https://meloan.ru#' "$STAGING_DIR/.env.production"
+else
+  printf '%s\n' 'PUBLIC_APP_URL=https://meloan.ru' >> "$STAGING_DIR/.env.production"
+fi
+grep -qx 'PUBLIC_APP_URL=https://meloan.ru' "$STAGING_DIR/.env.production"
+cd "$STAGING_DIR"
+npm ci
+npm run check
+npm test
+npm run build
+chown -R www-data:www-data "$STAGING_DIR"
+```
+
+Do not continue if the size/checksum differs, staging tests or build fail, or `.env.production` cannot be copied securely. Before migration, confirm the external Yandex application has exactly `https://meloan.ru/api/auth/yandex/callback` registered.
 
 ### 4. Check and apply migration `0012`
 
 ```bash
-cd /var/www/meloan
+RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
+STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
+cd "$STAGING_DIR"
 set -a
-. /var/www/meloan/.env.production
+. "$STAGING_DIR/.env.production"
 set +a
 npm run db:migrate -- --status
-npm run db:migrate
-npm run db:migrate -- --status
+MIGRATE_OUTPUT="$(npm run db:migrate)"
+printf '%s\n' "$MIGRATE_OUTPUT"
+printf '%s\n' "$MIGRATE_OUTPUT" | grep -F '0012_add_invitation_purpose.sql'
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT filename, checksum FROM schema_migrations WHERE filename='0012_add_invitation_purpose.sql';"
+test "$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM schema_migrations WHERE filename='0012_add_invitation_purpose.sql';")" = '1'
+STATUS_OUTPUT="$(npm run db:migrate -- --status)"
+printf '%s\n' "$STATUS_OUTPUT"
+printf '%s\n' "$STATUS_OUTPUT" | grep -F '"pending": []'
 ```
 
-The final status must include `0012_add_invitation_purpose.sql` in `applied` and show `pending=[]`. Stop on checksum drift or any migration error; never substitute `db:push`.
+The migration apply output must include `0012_add_invitation_purpose.sql`. The explicit `SELECT filename, checksum ...` query must return exactly one row, enforced by the following count assertion. The final `--status` output is only required to show `"pending": []`; dry-run status intentionally returns an empty `applied` array. Stop on checksum drift or any migration error; never substitute `db:push`.
 
-### 5. Restart only Meloan
+### 5. Atomically switch the application and restart only Meloan
 
 ```bash
+RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
+STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
+SWITCH_TS="$(date +%F-%H%M%S)"
+OLD_APP="/var/www/meloan-prev-$SWITCH_TS"
+test -d "$STAGING_DIR/dist"
+test -f "$STAGING_DIR/.env.production"
+mv /var/www/meloan "$OLD_APP"
+mv "$STAGING_DIR" /var/www/meloan
 systemctl restart meloan.service
 systemctl is-active --quiet meloan.service
 journalctl -u meloan.service --since '10 minutes ago' --no-pager
+printf 'Retained previous application: %s\n' "$OLD_APP"
 ```
 
-Do not restart PostgreSQL, nginx, `fullfridge.service`, or any unrelated service.
+Both application directories are on `/var/www`, so the rename switch remains on one filesystem and the old application is retained for rollback. Record `OLD_APP`. Do not restart PostgreSQL, nginx, `fullfridge.service`, or any unrelated service.
 
 ### 6. Meloan smoke gates
 
