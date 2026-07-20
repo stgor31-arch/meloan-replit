@@ -127,7 +127,10 @@ grep -qx 'PUBLIC_APP_URL=https://meloan.ru' "$STAGING_DIR/.env.production"
 cd "$STAGING_DIR"
 npm ci
 npm run check
-npm test
+# The repository unit test imports the production repository module, whose
+# module-level pool requires a syntactically valid URL. Tests inject a fake
+# database and must not receive production credentials.
+DATABASE_URL='postgres://test:test@127.0.0.1:1/test' npm test
 npm run build
 chown -R www-data:www-data "$STAGING_DIR"
 systemctl is-active --quiet meloan.service
