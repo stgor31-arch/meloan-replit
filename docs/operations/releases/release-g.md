@@ -3,10 +3,10 @@
 ## Candidate and scope
 
 - Status: local candidate verified; production deployment and all production smoke checks are pending final whole-branch review.
-- Logical range: `511e0bc0f929b2beef3c1c2175da1294a15edc34..c85ab89b00161df6fb7c62f44225d2ee37e8eece` (`511e0bc..c85ab89`, 12 commits).
-- Candidate SHA: `c85ab89b00161df6fb7c62f44225d2ee37e8eece`.
-- Reviewed runtime artifact: `/tmp/meloan-c85ab89.tar.gz`, exactly `24,415,644` bytes.
-- Reviewed runtime artifact SHA-256: `d50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972`.
+- Logical range: `511e0bc0f929b2beef3c1c2175da1294a15edc34..2e13f358ec7a5ca2387be04014695ef2029b4d25` (`511e0bc..2e13f35`, 18 commits).
+- Candidate SHA: `2e13f358ec7a5ca2387be04014695ef2029b4d25`.
+- Reviewed runtime artifact: `/tmp/meloan-2e13f35.tar.gz`, exactly `24,424,564` bytes.
+- Reviewed runtime artifact SHA-256: `27d066767f1e5300e4cfbbf75ce31ffe93dbdefe9add467f71c5c4cb48e78a64`.
 - Scope: canonical OAuth callback construction, production URL validation, durable borrower-access invitations, deterministic invitation sharing, and mobile story onboarding with first-viewport role CTAs.
 - Database change: the thirteenth tracked migration, `migrations/0012_add_invitation_purpose.sql`, adds and backfills the non-null invitation purpose (`agreement | loan_access`), adds the check constraint, and removes the temporary default. It does not rewrite invitation token or short-code hashes.
 - Required production environment: `PUBLIC_APP_URL=https://meloan.ru`.
@@ -39,12 +39,12 @@ From the reviewed repository, recreate and verify the exact candidate archive lo
 
 ```bash
 cd '/Users/stanislavgorodilov/Documents/New project/meloan-replit/.worktrees/meloan-full-upgrade'
-git archive --format=tar.gz --output=/tmp/meloan-c85ab89.tar.gz c85ab89b00161df6fb7c62f44225d2ee37e8eece
-test "$(stat -f '%z' /tmp/meloan-c85ab89.tar.gz)" = '24415644'
-printf '%s  %s\n' 'd50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972' '/tmp/meloan-c85ab89.tar.gz' | shasum -a 256 -c -
+git archive --format=tar.gz --output=/tmp/meloan-2e13f35.tar.gz 2e13f358ec7a5ca2387be04014695ef2029b4d25
+test "$(stat -f '%z' /tmp/meloan-2e13f35.tar.gz)" = '24424564'
+printf '%s  %s\n' '27d066767f1e5300e4cfbbf75ce31ffe93dbdefe9add467f71c5c4cb48e78a64' '/tmp/meloan-2e13f35.tar.gz' | shasum -a 256 -c -
 ```
 
-This archive intentionally pins the runtime candidate `c85ab89`; the later Release G evidence commits change documentation only.
+This archive intentionally pins the reviewed runtime candidate `2e13f35`; the following Release G evidence commit changes documentation only.
 
 ## Mobile and interaction evidence
 
@@ -99,20 +99,20 @@ From the local reviewed worktree, transfer only the checksum-pinned archive to t
 
 ```bash
 AUTHORIZED_VPS='root@<authorized-vps-host>'
-scp /tmp/meloan-c85ab89.tar.gz "$AUTHORIZED_VPS:/tmp/meloan-c85ab89.tar.gz"
+scp /tmp/meloan-2e13f35.tar.gz "$AUTHORIZED_VPS:/tmp/meloan-2e13f35.tar.gz"
 ```
 
 On the authorized VPS, verify the received bytes before extraction, create a new versioned directory on the same filesystem as `/var/www/meloan`, copy the protected environment file without printing it, enforce the canonical public URL in the copy, and build/test the staged release:
 
 ```bash
 set -Eeuo pipefail
-RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
-ARTIFACT='/tmp/meloan-c85ab89.tar.gz'
-EXPECTED_SHA256='d50101d28cd1a1d9a1a6cfb2e2e8d885c3e6548d14d1b1fb6b4041830e546972'
+RELEASE_SHA='2e13f358ec7a5ca2387be04014695ef2029b4d25'
+ARTIFACT='/tmp/meloan-2e13f35.tar.gz'
+EXPECTED_SHA256='27d066767f1e5300e4cfbbf75ce31ffe93dbdefe9add467f71c5c4cb48e78a64'
 STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
 systemctl is-active --quiet meloan.service
 test "$(curl -fsS -o /dev/null -w '%{http_code}' https://meloan.ru/)" = '200'
-test "$(stat -c '%s' "$ARTIFACT")" = '24415644'
+test "$(stat -c '%s' "$ARTIFACT")" = '24424564'
 printf '%s  %s\n' "$EXPECTED_SHA256" "$ARTIFACT" | sha256sum -c -
 test ! -e "$STAGING_DIR"
 install -d -m 755 "$STAGING_DIR"
@@ -142,7 +142,7 @@ Run this block as one root shell after recording the verified `BACKUP_TS`. `set 
 
 ```bash
 set -Eeuo pipefail
-RELEASE_SHA='c85ab89b00161df6fb7c62f44225d2ee37e8eece'
+RELEASE_SHA='2e13f358ec7a5ca2387be04014695ef2029b4d25'
 STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
 SWITCH_TS="$(date +%F-%H%M%S)"
 OLD_APP="/var/www/meloan-prev-$SWITCH_TS"
