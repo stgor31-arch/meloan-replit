@@ -2,7 +2,7 @@
 
 ## Candidate and scope
 
-- Status: local candidate verified; production deployment and all production smoke checks are pending final whole-branch review.
+- Status: deployed to production on 2026-07-20; automated server gates and the Yandex OAuth round trip passed. Invitation issuance was not repeated against the only real production loan because doing so would revoke its existing invitation.
 - Logical range: `511e0bc0f929b2beef3c1c2175da1294a15edc34..2e13f358ec7a5ca2387be04014695ef2029b4d25` (`511e0bc..2e13f35`, 18 commits).
 - Candidate SHA: `2e13f358ec7a5ca2387be04014695ef2029b4d25`.
 - Reviewed runtime artifact: `/tmp/meloan-2e13f35.tar.gz`, exactly `24,424,564` bytes.
@@ -11,13 +11,14 @@
 - Database change: the thirteenth tracked migration, `migrations/0012_add_invitation_purpose.sql`, adds and backfills the non-null invitation purpose (`agreement | loan_access`), adds the check constraint, and removes the temporary default. It does not rewrite invitation token or short-code hashes.
 - Required production environment: `PUBLIC_APP_URL=https://meloan.ru`.
 - Exact Yandex Callback URI, including scheme/path and without a trailing slash: `https://meloan.ru/api/auth/yandex/callback`.
+- `YANDEX_CLIENT_ID` and `YANDEX_CLIENT_SECRET` must be copied as one pair from the same Yandex application that owns the exact Callback URI. Never print the secret or combine an ID from one application with a secret from another.
 - External prerequisite: the Yandex ID application must register that exact Callback URI before Yandex login can be declared fixed.
 
 ## Local verification evidence
 
-Run on 2026-07-18 against the candidate SHA above:
+Run on 2026-07-20 against the candidate SHA above, including the Linux/VPS staging build:
 
-- Full Vitest suite: 55 files passed, 205 tests passed, 0 failed.
+- Full Vitest suite: 58 files passed, 229 tests passed, 0 failed.
 - TypeScript: `tsc --noEmit` exited `0` with no diagnostics.
 - Production build: exited `0`; Vite transformed 2,305 modules and built both client and server artifacts. The existing large-chunk advisory remained non-failing.
 - `git diff --check`: exited `0` with no output.
@@ -58,7 +59,7 @@ The reviewed production-build browser render established the approved heading ge
 
 The passing interaction suite verifies real snap-offset normalization, horizontal story swipe, independent carousel/dialog state, Escape close with trigger-focus restoration, and keyboard navigation. Invitation tests verify one deterministic returned link and six-digit code, success only after confirmed copy, a destructive error when copy fails, safe Telegram sharing, and single-flight invitation creation. These automated checks do not replace the pending production invitation smoke.
 
-## Production checklist — pending
+## Production checklist
 
 Run only after the full branch and deploy artifact have been reviewed. Record the real `BACKUP_TS`, artifact checksum, deployed SHA, migration output, and smoke results in this file or the deployment report.
 
@@ -106,6 +107,7 @@ On the authorized VPS, verify the received bytes before extraction, create a new
 
 ```bash
 set -Eeuo pipefail
+export PAGER=cat
 RELEASE_SHA='2e13f358ec7a5ca2387be04014695ef2029b4d25'
 ARTIFACT='/tmp/meloan-2e13f35.tar.gz'
 EXPECTED_SHA256='27d066767f1e5300e4cfbbf75ce31ffe93dbdefe9add467f71c5c4cb48e78a64'
@@ -145,6 +147,7 @@ Run this block as one root shell after recording the verified `BACKUP_TS`. `set 
 
 ```bash
 set -Eeuo pipefail
+export PAGER=cat
 RELEASE_SHA='2e13f358ec7a5ca2387be04014695ef2029b4d25'
 STAGING_DIR="/var/www/meloan-releases/$RELEASE_SHA"
 SWITCH_TS="$(date +%F-%H%M%S)"
@@ -265,6 +268,20 @@ The automated root, provider, Yandex Location, logs, and Full Fridge isolation g
 - inspect service logs for startup, OAuth, migration, invitation, or uncaught errors without recording tokens, short codes, cookies, or OAuth secrets.
 
 Do not create a payment or a real production loan for this smoke.
+
+## Production execution record — 2026-07-20
+
+- Deployed runtime SHA: `2e13f358ec7a5ca2387be04014695ef2029b4d25`.
+- Verified artifact: `24,424,564` bytes; SHA-256 `27d066767f1e5300e4cfbbf75ce31ffe93dbdefe9add467f71c5c4cb48e78a64`.
+- Verified backup timestamp: `2026-07-20-103336`; both the PostgreSQL custom-format dump and application archive are non-empty, and `pg_restore --list` accepts the dump.
+- Retained previous application: `/var/www/meloan-prev-2026-07-20-142313`.
+- Migration: `0012_add_invitation_purpose.sql` has exactly one tracking row; final status reports `pending: []`.
+- Runtime: `meloan.service`, `fullfridge.service`, nginx, and PostgreSQL are active; Meloan and Full Fridge return HTTP `200`; both application services report `NRestarts=0` after the switch.
+- Yandex OAuth: the live authorize redirect contains the current application Client ID and exact canonical callback; a real login callback returned `302`, followed by `/api/auth/user` returning `200` and the browser landing on `/master/dashboard`.
+- UI smoke: the production root renders the approved story onboarding and fixed role CTAs; the existing loan details page renders `Обновить доступ заёмщика` plus the warning that a new link/code revokes the previous invitation.
+- Deliberate limitation: no new invitation, payment, or loan was created during smoke. The only production loan is real, and reissuing access would revoke its existing invitation. Copy, Telegram, token access, and six-digit code flows remain covered by the 229-test release suite but were not mutated in production.
+- Isolation: Full Fridge remained HTTP `200`, active, and at `NRestarts=0`; nginx, PostgreSQL, and Full Fridge were not restarted.
+- Recent Meloan logs after the OAuth round trip contained no `uncaught`, `exception`, `fatal`, or `error` entries.
 
 ## Rollback
 
