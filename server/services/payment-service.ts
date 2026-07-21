@@ -1,5 +1,6 @@
 import type { LoanStatus } from "@shared/loan-status";
 import { recalculatePayment, type OverpaymentStrategy, type RecalculationRow } from "../domain/payment-recalculation";
+import { findPayableScheduleItem } from "@shared/payment-schedule";
 
 interface PaymentContext {
   request: { id: string; loanId: string; amount: number; status: string };
@@ -41,7 +42,7 @@ export class PaymentService {
       if (!(await tx.confirmPendingRequest(input.requestId, { confirmedAmount: input.amountMinor, confirmedAt: new Date(input.paidAt), strategy: input.strategy }))) throw new PaymentConflictError("Payment already handled");
       await tx.replaceSchedule(context.loan.id, preview.schedule);
       await tx.createScheduleVersion({ loanVersionId: context.loan.currentVersionId, schedule: preview.schedule });
-      await tx.updateLoan(context.loan.id, { remainingAmount: preview.remainingPrincipal, monthlyPayment: preview.newRegularPayment, status: context.loan.status });
+      await tx.updateLoan(context.loan.id, { remainingAmount: preview.remainingPrincipal, monthlyPayment: preview.newRegularPayment, status: preview.status });
       await tx.appendAuditEvent({ loanId: context.loan.id, type: "payment_confirmed", data: { requestId: input.requestId, amountMinor: input.amountMinor, paidAt: input.paidAt, strategy: input.strategy ?? null, remainingPrincipal: preview.remainingPrincipal } });
       return preview;
     });
@@ -49,7 +50,7 @@ export class PaymentService {
 
   private validate(context: PaymentContext, input: { amountMinor: number; paidAt: string; strategy?: OverpaymentStrategy }) {
     if (context.request.status !== "pending" || !["active", "overdue"].includes(context.loan.status)) throw new PaymentConflictError("Payment request changed");
-    const next = context.schedule.find((row) => row.status === "upcoming");
+    const next = findPayableScheduleItem(context.schedule);
     const early = next && input.paidAt < next.date;
     if (next && (input.amountMinor > next.amount || (early && input.amountMinor >= next.amount)) && context.loan.frequency !== "once" && !input.strategy) throw new PaymentConflictError("Overpayment strategy required");
   }

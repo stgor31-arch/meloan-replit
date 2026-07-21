@@ -47,6 +47,9 @@ export const notificationRepository = {
     )).returning({ id: notifications.id });
     return Boolean(claimed);
   },
+  async releasePush(id: string) {
+    await db.update(notifications).set({ pushDispatchedAt: null }).where(eq(notifications.id, id));
+  },
   async getPreferences(recipientType: RecipientType, recipientId: string) {
     const [row] = await db.select().from(notificationPreferences).where(and(
       eq(notificationPreferences.recipientType, recipientType),

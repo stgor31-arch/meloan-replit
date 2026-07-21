@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { PaymentConflictError, PaymentService, type PaymentRepository } from "./payment-service";
 
-function repository(): PaymentRepository & { versions: unknown[]; events: unknown[]; requestStatus: string } {
+function repository(): PaymentRepository & { versions: unknown[]; events: unknown[]; updates: unknown[]; requestStatus: string } {
   const repo: any = {
-    versions: [], events: [], requestStatus: "pending",
+    versions: [], events: [], updates: [], requestStatus: "pending",
     getContext: vi.fn().mockResolvedValue({
       request: { id: "request-1", loanId: "loan-1", amount: 30_000, status: "pending" },
       loan: { id: "loan-1", remainingAmount: 80_000, ratePercent: "12", frequency: "monthly", monthlyPayment: 9_000, startDate: "2026-06-17", status: "active", currentVersionId: "version-1" },
@@ -15,7 +15,7 @@ function repository(): PaymentRepository & { versions: unknown[]; events: unknow
     transaction: async (work: any) => work({
       getContextForUpdate: repo.getContext,
       confirmPendingRequest: vi.fn(async () => { if (repo.requestStatus !== "pending") return false; repo.requestStatus = "confirmed"; return true; }),
-      replaceSchedule: vi.fn(), updateLoan: vi.fn(), appendAuditEvent: vi.fn(async (data) => { repo.events.push(data); }),
+      replaceSchedule: vi.fn(), updateLoan: vi.fn(async (_id, data) => { repo.updates.push(data); }), appendAuditEvent: vi.fn(async (data) => { repo.events.push(data); }),
       createScheduleVersion: vi.fn(async (data) => { repo.versions.push(data); }),
     }),
     createRequest: vi.fn(), rejectRequest: vi.fn(), disputeRequest: vi.fn(),
@@ -51,5 +51,24 @@ describe("payment service", () => {
     const service = new PaymentService(repository());
     const preview = await service.previewPaymentConfirmation({ requestId: "request-1", amountMinor: 4_000, paidAt: "2026-07-17" });
     expect(preview.principalPaid).toBeGreaterThan(0);
+  });
+
+  it("confirms a regular overdue payment without requiring an early-payment strategy", async () => {
+    const repo = repository();
+    (repo.getContext as any).mockResolvedValue({
+      request: { id: "request-1", loanId: "loan-1", amount: 9_000, status: "pending" },
+      loan: { id: "loan-1", remainingAmount: 80_000, ratePercent: "12", frequency: "monthly", monthlyPayment: 9_000, startDate: "2026-06-17", status: "overdue", currentVersionId: "version-1" },
+      schedule: [
+        { id: "late", date: "2026-07-17", amount: 9_000, principalPart: 8_200, interestPart: 800, remainingAfter: 71_800, status: "overdue" },
+        { id: "future", date: "2026-08-17", amount: 9_000, principalPart: 8_300, interestPart: 700, remainingAfter: 63_500, status: "upcoming" },
+      ],
+    });
+
+    await expect(new PaymentService(repo).confirm({
+      requestId: "request-1",
+      amountMinor: 9_000,
+      paidAt: "2026-07-21",
+    })).resolves.toBeDefined();
+    expect(repo.updates).toContainEqual(expect.objectContaining({ status: "active" }));
   });
 });

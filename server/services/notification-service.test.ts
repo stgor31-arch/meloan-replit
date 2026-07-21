@@ -10,6 +10,8 @@ function setup(pushEnabled = true) {
       return row;
     }),
     getPreferences: vi.fn(async () => ({ pushEnabled, paymentEvents: true, loanEvents: true, reminders: true })),
+    claimPush: vi.fn(async () => true),
+    releasePush: vi.fn(async () => undefined),
   };
   const push = { send: vi.fn(async () => undefined) };
   return { service: new NotificationService({ repository, push }), repository, notifications, push };
@@ -17,7 +19,7 @@ function setup(pushEnabled = true) {
 
 describe("NotificationService", () => {
   it("keeps the in-app notification when push delivery fails", async () => {
-    const { service, notifications, push } = setup();
+    const { service, repository, notifications, push } = setup();
     push.send.mockRejectedValueOnce(new Error("push unavailable"));
 
     const result = await service.publish({
@@ -33,6 +35,7 @@ describe("NotificationService", () => {
     expect(result.id).toBe("notification-1");
     expect(notifications).toHaveLength(1);
     expect(push.send).toHaveBeenCalledOnce();
+    expect(repository.releasePush).toHaveBeenCalledWith("notification-1");
   });
 
   it("never sends sensitive financial data in a push payload", async () => {
@@ -63,9 +66,10 @@ describe("NotificationService", () => {
   });
 
   it("honours category and push preferences", async () => {
-    const { service, push } = setup(false);
+    const { service, repository, push } = setup(false);
     await service.publish({ recipientType: "lender", recipientId: "user-1", category: "loan", eventType: "loan_updated", title: "Займ обновлён", body: "Детали" });
     expect(push.send).not.toHaveBeenCalled();
+    expect(repository.claimPush).not.toHaveBeenCalled();
   });
 
   it("does not send when another worker already claimed the notification", async () => {

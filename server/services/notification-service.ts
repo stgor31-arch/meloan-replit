@@ -24,6 +24,7 @@ export interface NotificationRepository {
   create(input: NotificationInput): Promise<any>;
   getPreferences(recipientType: RecipientType, recipientId: string): Promise<NotificationPreferences>;
   claimPush?(id: string): Promise<boolean>;
+  releasePush?(id: string): Promise<void>;
 }
 
 export interface SafePushGateway {
@@ -42,30 +43,15 @@ export class NotificationService {
   async publish(input: NotificationInput) {
     const notification = await this.dependencies.repository.create(input);
     if (!notification) return null;
-    const preferences = await this.dependencies.repository.getPreferences(input.recipientType, input.recipientId);
-    if (preferences.pushEnabled && categoryEnabled(preferences, input.category)) {
-      const claimed = await this.dependencies.repository.claimPush?.(notification.id) ?? true;
-      if (!claimed) return notification;
-      try {
-        await this.dependencies.push.send({
-          recipientType: input.recipientType,
-          recipientId: input.recipientId,
-          payload: {
-            title: "Новое уведомление Meloan",
-            body: "Откройте приложение, чтобы посмотреть обновление.",
-            url: "/notifications",
-          },
-        });
-      } catch {
-        console.error("Push delivery failed after notification was stored");
-      }
-    }
+    await this.deliverPush(notification.id, input.recipientType, input.recipientId, input.category);
     return notification;
   }
 
-  async deliverPush(recipientType: RecipientType, recipientId: string, category: NotificationCategory) {
+  async deliverPush(notificationId: string, recipientType: RecipientType, recipientId: string, category: NotificationCategory) {
     const preferences = await this.dependencies.repository.getPreferences(recipientType, recipientId);
     if (!preferences.pushEnabled || !categoryEnabled(preferences, category)) return;
+    const claimed = await this.dependencies.repository.claimPush?.(notificationId) ?? true;
+    if (!claimed) return;
     try {
       await this.dependencies.push.send({ recipientType, recipientId, payload: {
         title: "Новое уведомление Meloan",
@@ -73,6 +59,7 @@ export class NotificationService {
         url: "/notifications",
       } });
     } catch {
+      await this.dependencies.repository.releasePush?.(notificationId);
       console.error("Push delivery failed");
     }
   }

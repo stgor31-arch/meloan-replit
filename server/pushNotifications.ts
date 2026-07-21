@@ -1,10 +1,11 @@
 import webpush from "web-push";
 import { db } from "./db";
 import { pushSubscriptions, scheduleItems, loans, lenderProfiles, notifications } from "@shared/schema";
-import { eq, and, isNull } from "drizzle-orm";
-import { format, addDays } from "date-fns";
+import { eq, and, inArray, isNull } from "drizzle-orm";
+import { format } from "date-fns";
 import { NotificationService } from "./services/notification-service";
 import { notificationRepository } from "./routes/notifications";
+import { classifyPaymentReminder } from "./services/payment-reminder-policy";
 
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY!;
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY!;
@@ -26,8 +27,10 @@ async function sendPush(endpoint: string, p256dh: string, auth: string, payload:
   } catch (error: any) {
     if (error.statusCode === 410 || error.statusCode === 404) {
       await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
+      return;
     }
     console.error("Push send failed");
+    throw error;
   }
 }
 
@@ -55,32 +58,35 @@ export async function notifyBorrowerPaymentConfirmed(loanId: string, amount: num
 }
 
 export async function checkUpcomingPayments() {
-  const tomorrow = format(addDays(new Date(), 1), "yyyy-MM-dd");
+  const today = format(new Date(), "yyyy-MM-dd");
 
   const upcomingItems = await db.select().from(scheduleItems)
-    .where(and(
-      eq(scheduleItems.status, "upcoming"),
-      eq(scheduleItems.date, tomorrow)
-    ));
+    .where(inArray(scheduleItems.status, ["upcoming", "overdue"]));
 
   for (const item of upcomingItems) {
     const [loan] = await db.select().from(loans).where(eq(loans.id, item.loanId));
-    if (!loan || loan.status !== "active") continue;
+    if (!loan) continue;
+    const reminderKind = classifyPaymentReminder(item, loan.status, today);
+    if (!reminderKind) continue;
 
     const phone = loan.borrowerContact.replace(/\D/g, "");
     const normalizedPhone = phone.length >= 10 ? phone.slice(-10) : phone;
+    const isOverdue = reminderKind === "overdue";
+    const eventType = isOverdue ? "payment_overdue_reminder" : "payment_due_tomorrow";
 
     await notificationService.publish({
-      recipientType: "borrower", recipientId: normalizedPhone, loanId: loan.id, category: "reminder", eventType: "payment_due_tomorrow",
-      title: "Завтра платёж", body: `Сумма платежа: ${item.amount.toLocaleString("ru-RU")} ₽`, actionUrl: "/borrower/payments", dedupeKey: `reminder:${item.id}:${tomorrow}:borrower`,
+      recipientType: "borrower", recipientId: normalizedPhone, loanId: loan.id, category: "reminder", eventType,
+      title: isOverdue ? "Платёж просрочен" : "Завтра платёж",
+      body: `Сумма платежа: ${item.amount.toLocaleString("ru-RU")} ₽`, actionUrl: "/borrower/payments", dedupeKey: `reminder:${eventType}:${item.id}:${today}:borrower`,
     });
 
     if (loan.lenderProfileId) {
       const [profile] = await db.select().from(lenderProfiles).where(eq(lenderProfiles.id, loan.lenderProfileId));
       if (profile) {
         await notificationService.publish({
-          recipientType: "lender", recipientId: profile.userId, loanId: loan.id, category: "reminder", eventType: "payment_due_tomorrow",
-          title: "Завтра ожидается платёж", body: `${loan.borrowerName}: ${item.amount.toLocaleString("ru-RU")} ₽`, actionUrl: `/master/loan/${loan.id}`, dedupeKey: `reminder:${item.id}:${tomorrow}:lender`,
+          recipientType: "lender", recipientId: profile.userId, loanId: loan.id, category: "reminder", eventType,
+          title: isOverdue ? "Платёж просрочен" : "Завтра ожидается платёж",
+          body: `${loan.borrowerName}: ${item.amount.toLocaleString("ru-RU")} ₽`, actionUrl: `/master/loan/${loan.id}`, dedupeKey: `reminder:${eventType}:${item.id}:${today}:lender`,
         });
       }
     }
@@ -91,8 +97,7 @@ export async function dispatchPendingPushNotifications() {
   const pending = await db.select().from(notifications)
     .where(isNull(notifications.pushDispatchedAt)).limit(100);
   for (const notification of pending) {
-    if (!(await notificationRepository.claimPush(notification.id))) continue;
-    await notificationService.deliverPush(notification.recipientType, notification.recipientId, notification.category);
+    await notificationService.deliverPush(notification.id, notification.recipientType, notification.recipientId, notification.category);
   }
 }
 

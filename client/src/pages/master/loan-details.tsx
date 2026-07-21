@@ -25,6 +25,7 @@ import {
   rateLoan,
   type LoanInvitation,
 } from "@/lib/api";
+import { findPayableScheduleItem } from "@shared/payment-schedule";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getLoanStatusPresentation } from "@/lib/loan-status";
 import { InvitationShareDialog } from "@/components/loans/invitation-share-dialog";
@@ -242,7 +243,7 @@ export default function MasterLoanDetails() {
   }
 
   const relevantRequests = allRequests.filter((r: any) => r.status === "pending");
-  const nextScheduledItem = loan.schedule?.find((s: any) => s.status === "upcoming");
+  const nextScheduledItem = findPayableScheduleItem<any>(loan.schedule);
   const statusPresentation = getLoanStatusPresentation(loan.status);
   const invitationActionLabel = getInvitationActionLabel(loan.status);
   const invitationActionDescription = loan.status === "draft"
