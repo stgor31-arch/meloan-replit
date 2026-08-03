@@ -37,13 +37,17 @@ export default function Welcome() {
   return (
     <div className="mx-auto min-h-screen max-w-md bg-white">
       <header className="flex items-center justify-between px-5 py-3">
-        <div className="flex items-center gap-2.5">
-          <img src="/logo-shield.png" alt="" className="h-9 w-9" />
+        <div className="flex items-center gap-3">
+          <img
+            src="/logo-shield.png"
+            alt="Meloan"
+            className="h-[54px] w-[54px]"
+          />
           <div>
-            <p className="text-xl font-bold tracking-tight text-primary">
+            <p className="text-[30px] font-bold leading-none tracking-tight text-primary">
               Meloan
             </p>
-            <p className="text-xs text-slate-500">simple agreements</p>
+            <p className="mt-1 text-sm text-slate-500">simple agreements</p>
           </div>
         </div>
 
@@ -60,13 +64,22 @@ export default function Welcome() {
       </header>
 
       <main className="px-5 pb-44">
-        <section className="pt-2">
-          <h1 className="text-[1.125rem] font-bold leading-[1.05] tracking-[-0.025em] text-slate-950 min-[375px]:text-[1.25rem] min-[430px]:text-[1.375rem]">
-            Оформляйте договорённости и ведите частные займы в одном месте
+        <section
+          aria-label="О Meloan"
+          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-indigo-700 to-violet-800 p-5 text-white shadow-lg shadow-indigo-950/15"
+        >
+          <div
+            aria-hidden="true"
+            className="absolute -right-5 -top-5 flex h-24 w-24 items-center justify-center rounded-full bg-white/10"
+          >
+            <FileCheck2 className="h-10 w-10 text-white/70" />
+          </div>
+          <h1 className="relative max-w-[18rem] text-[1.35rem] font-bold leading-tight tracking-[-0.02em]">
+            Оформляйте договорённости и ведите частные займы
           </h1>
-          <p className="mt-3 text-sm leading-5 text-slate-600">
+          <p className="relative mt-3 max-w-[20rem] text-sm leading-5 text-blue-50">
             Meloan помогает оформить условия, вести график и сохранять историю.
-            Мы не выдаём деньги и не являемся кредитором.
+            Сервис не выдаёт деньги и не является кредитором.
           </p>
         </section>
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/test/render";
@@ -30,19 +30,29 @@ describe("Welcome", () => {
     setLocation.mockClear();
   });
 
-  it("explains the service role before asking the user to choose a role", () => {
+  it("presents the service role as an app-like banner without a competing CTA", () => {
     renderWithQueryClient(<Welcome />);
 
+    const hero = screen.getByRole("region", { name: "О Meloan" });
+    expect(hero).toHaveClass("rounded-3xl", "bg-gradient-to-br");
     expect(
-      screen.getByRole("heading", {
-        name: "Оформляйте договорённости и ведите частные займы в одном месте",
+      within(hero).getByRole("heading", {
+        name: "Оформляйте договорённости и ведите частные займы",
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Meloan помогает оформить условия, вести график и сохранять историю. Мы не выдаём деньги и не являемся кредитором.",
+      within(hero).getByText(
+        "Meloan помогает оформить условия, вести график и сохранять историю. Сервис не выдаёт деньги и не является кредитором.",
       ),
     ).toBeInTheDocument();
+    expect(within(hero).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("makes the Meloan identity one and a half times larger", () => {
+    renderWithQueryClient(<Welcome />);
+
+    expect(screen.getByAltText("Meloan")).toHaveClass("h-[54px]", "w-[54px]");
+    expect(screen.getByText("Meloan", { selector: "p" })).toHaveClass("text-[30px]");
   });
 
   it.each([320, 375, 430])(
@@ -54,16 +64,8 @@ describe("Welcome", () => {
       });
       const { container } = renderWithQueryClient(<Welcome />);
 
-      expect(
-        screen.getByRole("heading", {
-          name: "Оформляйте договорённости и ведите частные займы в одном месте",
-        }),
-      ).toHaveClass(
-        "text-[1.125rem]",
-        "min-[375px]:text-[1.25rem]",
-        "min-[430px]:text-[1.375rem]",
-        "leading-[1.05]",
-        "tracking-[-0.025em]",
+      expect(screen.getByRole("region", { name: "О Meloan" })).toHaveClass(
+        "rounded-3xl",
       );
       expect(
         screen.getByRole("region", { name: "Обзор Meloan" }),
