@@ -33,6 +33,28 @@ export interface StoryItem {
 
 export const onboardingStories: StoryItem[] = [
   {
+    id: "how-it-works",
+    kind: "product",
+    title: "Как это работает",
+    summary: "От договорённости до общей истории — четыре шага",
+    body: "Посмотрите, как стороны фиксируют условия, подтверждают договорённость и ведут общий график.",
+    visual: "workflow",
+    theme: "indigo",
+    cta: { label: "Четыре шага", href: "/how-it-works" },
+    priority: 0,
+  },
+  {
+    id: "loan-checklist",
+    kind: "product",
+    title: "Что согласовать перед займом",
+    summary: "Сумма, ставка, даты, подтверждения и другие важные пункты",
+    body: "Проверьте ключевые условия до того, как фиксировать договорённость.",
+    visual: "documents",
+    theme: "amber",
+    cta: { label: "Открыть чек-лист", href: "/loan-checklist" },
+    priority: 1,
+  },
+  {
     id: "install",
     kind: "product",
     title: "Установите Meloan",
@@ -41,17 +63,7 @@ export const onboardingStories: StoryItem[] = [
     visual: "install",
     theme: "indigo",
     feature: "pwa-install",
-    priority: 0,
-  },
-  {
-    id: "how-it-works",
-    kind: "product",
-    title: "Как работает Meloan",
-    summary: "Условия → приглашение → общий учёт",
-    body: "Займодавец задаёт условия и отправляет приглашение. Заёмщик проверяет их, а после подтверждения обе стороны работают с одной договорённостью.",
-    visual: "workflow",
-    theme: "indigo",
-    priority: 1,
+    priority: 2,
   },
   {
     id: "shared-schedule",
@@ -61,7 +73,7 @@ export const onboardingStories: StoryItem[] = [
     body: "Meloan рассчитывает график до подтверждения условий. Займодавец и заёмщик видят одинаковые даты, суммы платежей и остаток.",
     visual: "schedule",
     theme: "cyan",
-    priority: 2,
+    priority: 3,
   },
   {
     id: "documents",
@@ -71,7 +83,7 @@ export const onboardingStories: StoryItem[] = [
     body: "Сервис связывает условия займа с документами и фиксирует, какую версию подтвердили стороны и какие действия совершили.",
     visual: "documents",
     theme: "amber",
-    priority: 3,
+    priority: 4,
   },
   {
     id: "payment-history",
@@ -81,7 +93,7 @@ export const onboardingStories: StoryItem[] = [
     body: "Записи о платежах, подтверждения и изменения статуса сохраняются по порядку, чтобы обе стороны могли сверить историю займа.",
     visual: "history",
     theme: "emerald",
-    priority: 4,
+    priority: 5,
   },
   {
     id: "service-role",
@@ -91,6 +103,6 @@ export const onboardingStories: StoryItem[] = [
     body: "Meloan помогает оформить условия и вести учёт. Сервис не выдаёт деньги, не подбирает кредитора и не является стороной займа.",
     visual: "shield",
     theme: "slate",
-    priority: 5,
+    priority: 6,
   },
 ];

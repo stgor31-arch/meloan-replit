@@ -17,10 +17,16 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
     () => [...stories].sort((left, right) => left.priority - right.priority),
     [stories],
   );
+  const viewerStories = useMemo(
+    () => orderedStories.filter((story) => !story.cta),
+    [orderedStories],
+  );
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
-  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const actionRefs = useRef<Array<HTMLButtonElement | HTMLAnchorElement | null>>(
+    [],
+  );
   const snapTargetRefs = useRef<Array<HTMLLIElement | null>>([]);
   const viewerTriggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -28,9 +34,12 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
     return null;
   }
 
-  const openStory = (index: number) => {
+  const openStory = (story: StoryItem, cardIndex: number) => {
+    const index = viewerStories.findIndex((item) => item.id === story.id);
+    if (index < 0) return;
+
     setViewerIndex(index);
-    viewerTriggerRef.current = buttonRefs.current[index];
+    viewerTriggerRef.current = actionRefs.current[cardIndex] as HTMLButtonElement;
     setViewerOpen(true);
   };
 
@@ -39,8 +48,8 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
       return;
     }
 
-    buttonRefs.current[index]?.focus();
-    buttonRefs.current[index]?.closest("article")?.scrollIntoView?.({
+    actionRefs.current[index]?.focus();
+    actionRefs.current[index]?.closest("article")?.scrollIntoView?.({
       block: "nearest",
       inline: "center",
     });
@@ -112,28 +121,52 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
                 <p className="mt-2 line-clamp-2 text-xs leading-4 opacity-85">
                   {story.summary}
                 </p>
-                <button
-                  ref={(node) => {
-                    buttonRefs.current[index] = node;
-                  }}
-                  type="button"
-                  aria-label={`Подробнее: ${story.title}`}
-                  className="mt-auto inline-flex min-h-11 items-center gap-1 self-start rounded-xl px-1 text-sm font-semibold underline decoration-current/40 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
-                  onClick={() => openStory(index)}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowLeft") {
-                      event.preventDefault();
-                      focusStory(index - 1);
-                    }
-                    if (event.key === "ArrowRight") {
-                      event.preventDefault();
-                      focusStory(index + 1);
-                    }
-                  }}
-                >
-                  Подробнее
-                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                {story.cta ? (
+                  <a
+                    ref={(node) => {
+                      actionRefs.current[index] = node;
+                    }}
+                    href={story.cta.href}
+                    aria-label={`${story.cta.label}: ${story.title}`}
+                    className="mt-auto inline-flex min-h-11 items-center gap-1 self-start rounded-xl px-1 text-sm font-semibold underline decoration-current/40 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft") {
+                        event.preventDefault();
+                        focusStory(index - 1);
+                      }
+                      if (event.key === "ArrowRight") {
+                        event.preventDefault();
+                        focusStory(index + 1);
+                      }
+                    }}
+                  >
+                    {story.cta.label}
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <button
+                    ref={(node) => {
+                      actionRefs.current[index] = node;
+                    }}
+                    type="button"
+                    aria-label={`Подробнее: ${story.title}`}
+                    className="mt-auto inline-flex min-h-11 items-center gap-1 self-start rounded-xl px-1 text-sm font-semibold underline decoration-current/40 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+                    onClick={() => openStory(story, index)}
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft") {
+                        event.preventDefault();
+                        focusStory(index - 1);
+                      }
+                      if (event.key === "ArrowRight") {
+                        event.preventDefault();
+                        focusStory(index + 1);
+                      }
+                    }}
+                  >
+                    Подробнее
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </article>
             </li>
           ))}
@@ -160,7 +193,7 @@ export function StoryCarousel({ stories }: { stories: StoryItem[] }) {
       </div>
 
       <StoryViewer
-        stories={orderedStories}
+        stories={viewerStories}
         activeIndex={viewerIndex}
         open={viewerOpen}
         onOpenChange={setViewerOpen}

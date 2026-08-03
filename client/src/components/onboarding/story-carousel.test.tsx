@@ -8,8 +8,9 @@ import { onboardingStories } from "./story-data";
 import { StoryCarousel } from "./story-carousel";
 
 const STORY_TITLES = [
+  "Как это работает",
+  "Что согласовать перед займом",
   "Установите Meloan",
-  "Как работает Meloan",
   "Расчёт и единый график",
   "Документы и подтверждения",
   "История платежей",
@@ -17,8 +18,9 @@ const STORY_TITLES = [
 ] as const;
 
 const STORY_SUMMARIES = [
+  "От договорённости до общей истории — четыре шага",
+  "Сумма, ставка, даты, подтверждения и другие важные пункты",
   "Быстрый доступ и уведомления о платежах",
-  "Условия → приглашение → общий учёт",
   "обе стороны видят одинаковые суммы и даты.",
   "фиксируются согласованные версии и действия сторон.",
   "запросы и подтверждения сохраняются в хронологии.",
@@ -77,7 +79,7 @@ describe("StoryCarousel", () => {
 
     expect(
       within(carousel).getByRole("article", {
-        name: "Как работает Meloan",
+        name: "Как это работает",
       }),
     ).toHaveClass("h-[232px]", "w-[156px]", "shrink-0");
   });
@@ -88,12 +90,12 @@ describe("StoryCarousel", () => {
     const carousel = screen.getByRole("region", {
       name: "Возможности Meloan",
     });
-    setCarouselLayout(carousel, { scrollLeft: 520 });
+    setCarouselLayout(carousel, { scrollLeft: 688 });
 
     fireEvent.scroll(carousel);
 
     expect(
-      screen.getByRole("status", { name: "Карточка 6 из 6" }),
+      screen.getByRole("status", { name: "Карточка 7 из 7" }),
     ).toBeInTheDocument();
   });
 
@@ -108,7 +110,7 @@ describe("StoryCarousel", () => {
     fireEvent.scroll(carousel);
 
     expect(
-      screen.getByRole("status", { name: "Карточка 3 из 6" }),
+      screen.getByRole("status", { name: "Карточка 3 из 7" }),
     ).toBeInTheDocument();
   });
 
@@ -122,19 +124,19 @@ describe("StoryCarousel", () => {
 
     fireEvent.scroll(carousel);
     expect(
-      screen.getByRole("status", { name: "Карточка 2 из 6" }),
+      screen.getByRole("status", { name: "Карточка 2 из 7" }),
     ).toBeInTheDocument();
 
     carousel.scrollLeft = 336;
     fireEvent.scroll(carousel);
     expect(
-      screen.getByRole("status", { name: "Карточка 3 из 6" }),
+      screen.getByRole("status", { name: "Карточка 3 из 7" }),
     ).toBeInTheDocument();
 
-    carousel.scrollLeft = 520;
+    carousel.scrollLeft = 688;
     fireEvent.scroll(carousel);
     expect(
-      screen.getByRole("status", { name: "Карточка 6 из 6" }),
+      screen.getByRole("status", { name: "Карточка 7 из 7" }),
     ).toBeInTheDocument();
   });
 
@@ -166,9 +168,22 @@ describe("StoryCarousel", () => {
     ).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(
-      screen.getByRole("status", { name: "Карточка 3 из 6" }),
+      screen.getByRole("status", { name: "Карточка 3 из 7" }),
     ).toBeInTheDocument();
     expect(carousel.scrollLeft).toBe(336);
+  });
+
+  it("opens educational stories as public pages instead of modal details", () => {
+    render(<StoryCarousel stories={onboardingStories} />);
+
+    expect(
+      screen.getByRole("link", { name: "Четыре шага: Как это работает" }),
+    ).toHaveAttribute("href", "/how-it-works");
+    expect(
+      screen.getByRole("link", {
+        name: "Открыть чек-лист: Что согласовать перед займом",
+      }),
+    ).toHaveAttribute("href", "/loan-checklist");
   });
 
   it("opens story details and closes them with Escape", async () => {
@@ -224,21 +239,21 @@ describe("StoryCarousel", () => {
     await user.click(next);
     expect(
       within(dialog).getByRole("heading", {
-        name: "Как работает Meloan",
+        name: "Расчёт и единый график",
       }),
     ).toBeInTheDocument();
 
     await user.keyboard("{ArrowRight}");
     expect(
       within(dialog).getByRole("heading", {
-        name: "Расчёт и единый график",
+        name: "Документы и подтверждения",
       }),
     ).toBeInTheDocument();
 
     await user.click(previous);
     expect(
       within(dialog).getByRole("heading", {
-        name: "Как работает Meloan",
+        name: "Расчёт и единый график",
       }),
     ).toBeInTheDocument();
   });
@@ -249,7 +264,7 @@ describe("StoryCarousel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Подробнее: Как работает Meloan",
+        name: "Подробнее: Установите Meloan",
       }),
     );
 
