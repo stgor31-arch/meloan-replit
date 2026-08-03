@@ -15,6 +15,7 @@ import { registerProfileRoutes } from "./routes/profile";
 import { registerAccountRoutes } from "./routes/account";
 import { accountRepository } from "./repositories/account-repository";
 import { registerLoanQuoteRoutes } from "./routes/loan-quotes";
+import { registerDemoLoanRoutes } from "./routes/demo-loan";
 import { registerLoanRoutes } from "./routes/loans";
 import { LoanService } from "./services/loan-service";
 import {
@@ -168,6 +169,7 @@ export async function registerRoutes(
     getUserId,
   });
   registerLoanQuoteRoutes(app);
+  registerDemoLoanRoutes(app);
   registerLoanRoutes(app, {
     service: new LoanService({
       draftRepository: loanDraftRepository,
