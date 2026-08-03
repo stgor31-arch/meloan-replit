@@ -48,6 +48,9 @@ describe("Welcome", () => {
     expect(
       within(hero).getByRole("link", { name: "Посмотреть пример графика" }),
     ).toHaveAttribute("href", "/demo-loan");
+    expect(
+      within(hero).getByRole("link", { name: "Посмотреть пример графика" }),
+    ).toHaveClass("min-h-12");
   });
 
   it("makes the Meloan identity one and a half times larger", () => {

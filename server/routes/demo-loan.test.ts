@@ -17,6 +17,12 @@ describe("public demo loan", () => {
       borrowerLabel: "Заёмщик",
     });
     expect(demo.schedule).toHaveLength(12);
+    expect(demo.regularPayment).toBe(11_002);
+    expect(demo.totalInterest).toBe(12_020);
+    expect(demo.totalRepayment).toBe(132_020);
+    expect(
+      demo.schedule.every((row) => row.amount === row.principal + row.interest),
+    ).toBe(true);
     expect(demo.schedule.map((row) => row.status)).toEqual([
       "paid",
       "paid",
@@ -47,6 +53,23 @@ describe("public demo loan", () => {
     expect(
       demo.schedule.reduce((total, row) => total + row.principal, 0),
     ).toBe(120_000);
+  });
+
+  it("uses the Moscow calendar date independently of the process timezone", () => {
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = "UTC";
+
+    try {
+      const demo = buildDemoLoan(new Date("2026-07-31T21:30:00Z"));
+
+      expect(demo.schedule.slice(0, 3).map((row) => row.date)).toEqual([
+        "2026-07-01",
+        "2026-08-01",
+        "2026-09-01",
+      ]);
+    } finally {
+      process.env.TZ = previousTimezone;
+    }
   });
 
   it("serves fixed terms publicly and does not accept query overrides", async () => {

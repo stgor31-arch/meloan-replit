@@ -83,7 +83,7 @@ export default function Welcome() {
           </p>
           <a
             href="/demo-loan"
-            className="relative mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 shadow-sm outline-none transition-transform active:translate-y-px focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-700"
+            className="relative mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 shadow-sm outline-none transition-transform active:translate-y-px focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-700"
           >
             Посмотреть пример графика
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
