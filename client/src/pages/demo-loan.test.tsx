@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import React from "react";
+import fs from "node:fs";
+import path from "node:path";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/test/render";
@@ -82,5 +84,15 @@ describe("DemoLoanPage", () => {
     expect(screen.getByRole("link", { name: "Как это работает" })).toHaveAttribute("href", "/how-it-works");
     expect(screen.getByRole("link", { name: "Вернуться на главную" })).toHaveAttribute("href", "/");
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+  });
+
+  it("ships the anonymous publication preview", () => {
+    const preview = path.resolve(
+      process.cwd(),
+      "client/public/demo-schedule-preview.png",
+    );
+
+    expect(fs.existsSync(preview)).toBe(true);
+    expect(fs.statSync(preview).size).toBeGreaterThan(10_000);
   });
 });
