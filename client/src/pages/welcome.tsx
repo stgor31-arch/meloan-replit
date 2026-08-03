@@ -63,7 +63,7 @@ export default function Welcome() {
         ) : null}
       </header>
 
-      <main className="px-5 pb-44">
+      <main className="px-5 pb-52">
         <section
           aria-label="О Meloan"
           className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-indigo-700 to-violet-800 p-5 text-white shadow-lg shadow-indigo-950/15"
@@ -75,12 +75,19 @@ export default function Welcome() {
             <FileCheck2 className="h-10 w-10 text-white/70" />
           </div>
           <h1 className="relative max-w-[18rem] text-[1.35rem] font-bold leading-tight tracking-[-0.02em]">
-            Оформляйте договорённости и ведите частные займы
+            Учёт частного займа без таблиц и споров
           </h1>
           <p className="relative mt-3 max-w-[20rem] text-sm leading-5 text-blue-50">
-            Meloan помогает оформить условия, вести график и сохранять историю.
-            Сервис не выдаёт деньги и не является кредитором.
+            Meloan не выдаёт займы и не подбирает участников. Сервис помогает
+            зафиксировать условия и вести общий график.
           </p>
+          <a
+            href="/demo-loan"
+            className="relative mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 shadow-sm outline-none transition-transform active:translate-y-px focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-700"
+          >
+            Посмотреть пример графика
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </a>
         </section>
 
         <section aria-label="Обзор Meloan" className="mt-4">
@@ -112,6 +119,10 @@ export default function Welcome() {
         className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md space-y-2 border-t border-slate-200 bg-white/95 px-5 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur"
         style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
       >
+        <p className="text-center text-[11px] leading-4 text-slate-500">
+          Регистрация понадобится только при создании или подключении к реальному
+          займу
+        </p>
         <button
           type="button"
           onClick={handleLender}

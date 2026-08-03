@@ -30,22 +30,24 @@ describe("Welcome", () => {
     setLocation.mockClear();
   });
 
-  it("presents the service role as an app-like banner without a competing CTA", () => {
+  it("presents the cold-traffic promise and demo CTA in the app-like banner", () => {
     renderWithQueryClient(<Welcome />);
 
     const hero = screen.getByRole("region", { name: "О Meloan" });
     expect(hero).toHaveClass("rounded-3xl", "bg-gradient-to-br");
     expect(
       within(hero).getByRole("heading", {
-        name: "Оформляйте договорённости и ведите частные займы",
+        name: "Учёт частного займа без таблиц и споров",
       }),
     ).toBeInTheDocument();
     expect(
       within(hero).getByText(
-        "Meloan помогает оформить условия, вести график и сохранять историю. Сервис не выдаёт деньги и не является кредитором.",
+        "Meloan не выдаёт займы и не подбирает участников. Сервис помогает зафиксировать условия и вести общий график.",
       ),
     ).toBeInTheDocument();
-    expect(within(hero).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      within(hero).getByRole("link", { name: "Посмотреть пример графика" }),
+    ).toHaveAttribute("href", "/demo-loan");
   });
 
   it("makes the Meloan identity one and a half times larger", () => {
@@ -70,7 +72,7 @@ describe("Welcome", () => {
       expect(
         screen.getByRole("region", { name: "Обзор Meloan" }),
       ).toHaveClass("mt-4");
-      expect(container.querySelector("main")).toHaveClass("pb-44");
+      expect(container.querySelector("main")).toHaveClass("pb-52");
     },
   );
 
@@ -83,6 +85,11 @@ describe("Welcome", () => {
     const borrower = screen.getByRole("button", { name: /я беру деньги/i });
 
     expect(rolePanel).toHaveClass("fixed", "bottom-0");
+    expect(
+      within(rolePanel).getByText(
+        "Регистрация понадобится только при создании или подключении к реальному займу",
+      ),
+    ).toBeInTheDocument();
     expect(lender).toBeVisible();
     expect(borrower).toBeVisible();
     expect(lender).toHaveClass(
