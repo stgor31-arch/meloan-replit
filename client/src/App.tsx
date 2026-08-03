@@ -33,6 +33,8 @@ import NotificationSettingsPage from "@/pages/notification-settings";
 import OfflinePage from "@/pages/offline";
 import { UpdateBanner } from "@/components/product/update-banner";
 import PlansPage from "@/pages/master/plans";
+import HowItWorksPage from "@/pages/how-it-works";
+import LoanChecklistPage from "@/pages/loan-checklist";
 
 function Router() {
   const [location] = useLocation();
@@ -43,6 +45,8 @@ function Router() {
         <Route path="/" component={Welcome} />
         <Route path="/login" component={LoginPage} />
         <Route path="/offline" component={OfflinePage} />
+        <Route path="/how-it-works" component={HowItWorksPage} />
+        <Route path="/loan-checklist" component={LoanChecklistPage} />
         
         {/* Master (Lender) Routes */}
         <Route path="/master/dashboard" component={MasterDashboard} />
