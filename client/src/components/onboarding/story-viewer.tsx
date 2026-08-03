@@ -5,6 +5,7 @@ import {
   CalendarDays,
   FileCheck2,
   ListChecks,
+  Smartphone,
   Route,
   ShieldCheck,
   X,
@@ -21,8 +22,10 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { StoryItem, StoryTheme, StoryVisual } from "./story-data";
+import { InstallStoryAction } from "./install-story-action";
 
 const VISUALS: Record<StoryVisual, LucideIcon> = {
+  install: Smartphone,
   workflow: Route,
   schedule: CalendarDays,
   documents: FileCheck2,
@@ -172,6 +175,8 @@ export function StoryViewer({
               {story.body}
             </DialogDescription>
           </DialogHeader>
+
+          {story.feature === "pwa-install" ? <InstallStoryAction /> : null}
 
           <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-400">
             {activeIndex + 1} из {stories.length}

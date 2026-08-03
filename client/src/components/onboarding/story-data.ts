@@ -1,6 +1,7 @@
 export type StoryKind = "product" | "service";
 
 export type StoryVisual =
+  | "install"
   | "workflow"
   | "schedule"
   | "documents"
@@ -22,6 +23,7 @@ export interface StoryItem {
   body: string;
   visual: StoryVisual;
   theme: StoryTheme;
+  feature?: "pwa-install";
   cta?: {
     label: string;
     href: string;
@@ -30,6 +32,17 @@ export interface StoryItem {
 }
 
 export const onboardingStories: StoryItem[] = [
+  {
+    id: "install",
+    kind: "product",
+    title: "Установите Meloan",
+    summary: "Быстрый доступ и уведомления о платежах",
+    body: "Добавьте Meloan на экран телефона и открывайте сервис как приложение.",
+    visual: "install",
+    theme: "indigo",
+    feature: "pwa-install",
+    priority: 0,
+  },
   {
     id: "how-it-works",
     kind: "product",

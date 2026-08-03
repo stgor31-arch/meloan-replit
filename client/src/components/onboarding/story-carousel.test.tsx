@@ -8,6 +8,7 @@ import { onboardingStories } from "./story-data";
 import { StoryCarousel } from "./story-carousel";
 
 const STORY_TITLES = [
+  "Установите Meloan",
   "Как работает Meloan",
   "Расчёт и единый график",
   "Документы и подтверждения",
@@ -16,6 +17,7 @@ const STORY_TITLES = [
 ] as const;
 
 const STORY_SUMMARIES = [
+  "Быстрый доступ и уведомления о платежах",
   "Условия → приглашение → общий учёт",
   "обе стороны видят одинаковые суммы и даты.",
   "фиксируются согласованные версии и действия сторон.",
@@ -91,7 +93,7 @@ describe("StoryCarousel", () => {
     fireEvent.scroll(carousel);
 
     expect(
-      screen.getByRole("status", { name: "Карточка 5 из 5" }),
+      screen.getByRole("status", { name: "Карточка 6 из 6" }),
     ).toBeInTheDocument();
   });
 
@@ -106,7 +108,7 @@ describe("StoryCarousel", () => {
     fireEvent.scroll(carousel);
 
     expect(
-      screen.getByRole("status", { name: "Карточка 3 из 5" }),
+      screen.getByRole("status", { name: "Карточка 3 из 6" }),
     ).toBeInTheDocument();
   });
 
@@ -120,19 +122,19 @@ describe("StoryCarousel", () => {
 
     fireEvent.scroll(carousel);
     expect(
-      screen.getByRole("status", { name: "Карточка 2 из 5" }),
+      screen.getByRole("status", { name: "Карточка 2 из 6" }),
     ).toBeInTheDocument();
 
     carousel.scrollLeft = 336;
     fireEvent.scroll(carousel);
     expect(
-      screen.getByRole("status", { name: "Карточка 3 из 5" }),
+      screen.getByRole("status", { name: "Карточка 3 из 6" }),
     ).toBeInTheDocument();
 
     carousel.scrollLeft = 520;
     fireEvent.scroll(carousel);
     expect(
-      screen.getByRole("status", { name: "Карточка 5 из 5" }),
+      screen.getByRole("status", { name: "Карточка 6 из 6" }),
     ).toBeInTheDocument();
   });
 
@@ -164,7 +166,7 @@ describe("StoryCarousel", () => {
     ).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(
-      screen.getByRole("status", { name: "Карточка 3 из 5" }),
+      screen.getByRole("status", { name: "Карточка 3 из 6" }),
     ).toBeInTheDocument();
     expect(carousel.scrollLeft).toBe(336);
   });
@@ -175,14 +177,14 @@ describe("StoryCarousel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Подробнее: Как работает Meloan",
+        name: "Подробнее: Установите Meloan",
       }),
     );
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(
       within(screen.getByRole("dialog")).getByRole("heading", {
-        name: "Как работает Meloan",
+        name: "Установите Meloan",
       }),
     ).toBeInTheDocument();
 
@@ -210,7 +212,7 @@ describe("StoryCarousel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Подробнее: Как работает Meloan",
+        name: "Подробнее: Установите Meloan",
       }),
     );
 
@@ -222,21 +224,21 @@ describe("StoryCarousel", () => {
     await user.click(next);
     expect(
       within(dialog).getByRole("heading", {
-        name: "Расчёт и единый график",
+        name: "Как работает Meloan",
       }),
     ).toBeInTheDocument();
 
     await user.keyboard("{ArrowRight}");
     expect(
       within(dialog).getByRole("heading", {
-        name: "Документы и подтверждения",
+        name: "Расчёт и единый график",
       }),
     ).toBeInTheDocument();
 
     await user.click(previous);
     expect(
       within(dialog).getByRole("heading", {
-        name: "Расчёт и единый график",
+        name: "Как работает Meloan",
       }),
     ).toBeInTheDocument();
   });
