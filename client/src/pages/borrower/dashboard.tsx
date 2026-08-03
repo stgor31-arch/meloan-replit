@@ -3,7 +3,7 @@ import { useStore, translations } from "@/lib/store";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Wallet, Calendar, CheckCircle2, Star, PartyPopper, Loader2, ChevronLeft, ArrowRight, Bell, ChevronRight } from "lucide-react";
+import { Wallet, Calendar, Star, PartyPopper, Loader2, ChevronLeft, ArrowRight, Bell, ChevronRight } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -23,6 +23,7 @@ import {
   getLoanStatusPresentation,
   type LoanStatusTone,
 } from "@/lib/loan-status";
+import { BorrowerScheduleItem } from "@/components/loans/borrower-schedule-item";
 
 function LoanCard({ loan, onSelect }: { loan: any; onSelect: () => void }) {
   const statusColors: Record<LoanStatusTone, string> = {
@@ -270,39 +271,8 @@ function LoanDetail({ loan, onBack }: { loan: any; onBack: () => void }) {
           {t.schedule}
         </h3>
         <div className="space-y-3">
-          {(loan.schedule || []).map((item: any, i: number) => (
-            <div key={item.id || i} className="p-4 bg-white rounded-2xl border border-border/50 shadow-sm" data-testid={`schedule-item-borrower-${i}`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className={cn(
-                    "w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm",
-                    item.status === "paid" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"
-                  )}>
-                    {item.status === "paid" ? <CheckCircle2 className="w-5 h-5" /> : i + 1}
-                  </div>
-                  <div>
-                    <p className="font-semibold">{t.payment_number} #{i + 1}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {item.status === "paid" && item.paidDate
-                        ? `Оплачено: ${new Date(item.paidDate).toLocaleDateString('ru-RU')}`
-                        : new Date(item.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold text-lg">{item.amount.toLocaleString()} ₽</p>
-                </div>
-              </div>
-              <div className="mt-2 pt-2 border-t border-dashed border-gray-100 flex justify-between text-xs text-muted-foreground">
-                <span>Основной долг: <span className="font-semibold text-gray-700">{(item.principalPart || 0).toLocaleString()} ₽</span></span>
-                <span>Проценты: <span className="font-semibold text-orange-600">{(item.interestPart || 0).toLocaleString()} ₽</span></span>
-              </div>
-              {item.remainingAfter !== undefined && item.remainingAfter !== null && (
-                <div className="mt-1 text-[10px] text-muted-foreground text-right">
-                  Остаток: {item.remainingAfter.toLocaleString()} ₽
-                </div>
-              )}
-            </div>
+          {(loan.schedule || []).map((item: any, index: number) => (
+            <BorrowerScheduleItem key={item.id || index} item={item} index={index} />
           ))}
         </div>
       </div>
