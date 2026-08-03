@@ -25,7 +25,7 @@ describe("BorrowerScheduleItem", () => {
 
     expect(screen.getByText("Оплата подтверждена: 21.07.2026")).toBeVisible();
     expect(screen.getByTestId("schedule-status-marker")).toHaveClass("bg-green-100", "text-green-700");
-    expect(screen.getByLabelText("Оплата подтверждена")).toBeVisible();
+    expect(screen.queryByLabelText("Оплата подтверждена")).not.toBeInTheDocument();
   });
 
   it("shows an overdue payment with amber styling, text, and planned date", () => {

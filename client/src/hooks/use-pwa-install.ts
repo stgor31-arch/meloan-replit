@@ -26,7 +26,11 @@ function isInstalled() {
 }
 
 function isIos() {
-  return /iPad|iPhone|iPod/.test(window.navigator.userAgent);
+  return (
+    /iPad|iPhone|iPod/.test(window.navigator.userAgent) ||
+    (window.navigator.platform === "MacIntel" &&
+      window.navigator.maxTouchPoints > 1)
+  );
 }
 
 function fallbackState(): PwaInstallState {
@@ -63,11 +67,16 @@ export function usePwaInstall(): PwaInstallController {
     const event = promptRef.current;
     if (!event) return "unavailable" as const;
 
-    await event.prompt();
-    const { outcome } = await event.userChoice;
     promptRef.current = null;
-    setState(outcome === "accepted" ? "installed" : fallbackState());
-    return outcome;
+    try {
+      await event.prompt();
+      const { outcome } = await event.userChoice;
+      setState(outcome === "accepted" ? "installed" : fallbackState());
+      return outcome;
+    } catch {
+      setState(fallbackState());
+      return "unavailable" as const;
+    }
   }, []);
 
   return { state, install };

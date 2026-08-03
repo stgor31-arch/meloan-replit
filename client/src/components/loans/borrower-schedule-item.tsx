@@ -53,7 +53,7 @@ export function BorrowerScheduleItem({ item, index }: { item: BorrowerScheduleIt
             data-testid="schedule-status-marker"
           >
             {isPaid
-              ? <CheckCircle2 className="h-5 w-5" aria-label="Оплата подтверждена" />
+              ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
               : index + 1}
           </div>
           <div className="min-w-0">
