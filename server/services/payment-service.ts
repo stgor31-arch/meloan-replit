@@ -1,6 +1,6 @@
 import type { LoanStatus } from "@shared/loan-status";
 import { recalculatePayment, type OverpaymentStrategy, type RecalculationRow } from "../domain/payment-recalculation";
-import { findPayableScheduleItem } from "@shared/payment-schedule";
+import { findPayableScheduleItem, requiresPaymentStrategy } from "@shared/payment-schedule";
 
 interface PaymentContext {
   request: { id: string; loanId: string; amount: number; status: string };
@@ -51,7 +51,12 @@ export class PaymentService {
   private validate(context: PaymentContext, input: { amountMinor: number; paidAt: string; strategy?: OverpaymentStrategy }) {
     if (context.request.status !== "pending" || !["active", "overdue"].includes(context.loan.status)) throw new PaymentConflictError("Payment request changed");
     const next = findPayableScheduleItem(context.schedule);
-    const early = next && input.paidAt < next.date;
-    if (next && (input.amountMinor > next.amount || (early && input.amountMinor >= next.amount)) && context.loan.frequency !== "once" && !input.strategy) throw new PaymentConflictError("Overpayment strategy required");
+    if (next && requiresPaymentStrategy({
+      frequency: context.loan.frequency,
+      paymentAmount: input.amountMinor,
+      scheduledAmount: next.amount,
+      paidAt: input.paidAt,
+      scheduledAt: next.date,
+    }) && !input.strategy) throw new PaymentConflictError("Overpayment strategy required");
   }
 }

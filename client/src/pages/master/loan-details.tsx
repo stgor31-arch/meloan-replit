@@ -25,7 +25,8 @@ import {
   rateLoan,
   type LoanInvitation,
 } from "@/lib/api";
-import { findPayableScheduleItem } from "@shared/payment-schedule";
+import { findPayableScheduleItem, requiresPaymentStrategy } from "@shared/payment-schedule";
+import { toLocalCalendarDate } from "@shared/calendar-date";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getLoanStatusPresentation } from "@/lib/loan-status";
 import { InvitationShareDialog } from "@/components/loans/invitation-share-dialog";
@@ -64,6 +65,7 @@ interface StrategySheetProps {
 
 function OverpaymentStrategySheet({ reqAmount, scheduledAmount, selectedStrategy, preview, onPreview, onConfirm, onClose, isPending }: StrategySheetProps) {
   const overpaid = reqAmount - scheduledAmount;
+  const isIncreasedPayment = overpaid > 0;
 
   return (
     <motion.div
@@ -82,15 +84,17 @@ function OverpaymentStrategySheet({ reqAmount, scheduledAmount, selectedStrategy
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold">Переплата: +{overpaid.toLocaleString()} ₽</h3>
+          <h3 className="text-lg font-bold">
+            {isIncreasedPayment ? `Увеличенный платёж: +${overpaid.toLocaleString()} ₽` : "Досрочный платёж"}
+          </h3>
           <button onClick={onClose} aria-label="Закрыть выбор стратегии" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-gray-100" data-testid="button-close-strategy-sheet">
             <X className="w-5 h-5 text-gray-400" />
           </button>
         </div>
 
         <p className="text-sm text-muted-foreground">
-          Заёмщик внёс <strong>{reqAmount.toLocaleString()} ₽</strong> вместо планового&nbsp;
-          <strong>{scheduledAmount.toLocaleString()} ₽</strong>. Как пересчитать график?
+          Заёмщик внёс <strong>{reqAmount.toLocaleString()} ₽</strong>{isIncreasedPayment && <>&nbsp;вместо планового <strong>{scheduledAmount.toLocaleString()} ₽</strong></>}.
+          {" "}Как пересчитать график?
         </p>
 
         <div className="space-y-3">
@@ -145,7 +149,7 @@ export default function MasterLoanDetails() {
   const [isInvitationDialogOpen, setIsInvitationDialogOpen] = useState(false);
   const invitationRequestInFlight = useRef(false);
   const [hoverRating, setHoverRating] = useState(0);
-  const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number; strategy?: OverpaymentStrategy; preview?: any } | null>(null);
+  const [strategySheet, setStrategySheet] = useState<{ reqId: string; reqAmount: number; scheduledAmount: number; paidAt: string; strategy?: OverpaymentStrategy; preview?: any } | null>(null);
   const [confirmedAmounts, setConfirmedAmounts] = useState<Record<string, string>>({});
   const [disbursementMethod, setDisbursementMethod] = useState("СБП");
   const [disbursementReference, setDisbursementReference] = useState("");
@@ -167,8 +171,8 @@ export default function MasterLoanDetails() {
   const { data: timeline = [] } = useQuery({ queryKey: ["/api/loans", loanId, "timeline"], queryFn: () => getLoanTimeline(loanId!), enabled: !!loanId });
 
   const confirmMutation = useMutation({
-    mutationFn: ({ requestId, amount, strategy }: { requestId: string; amount: number; strategy?: OverpaymentStrategy }) =>
-      confirmPayment(requestId, { amountMinor: amount, paidAt: new Date().toISOString().slice(0, 10), strategy }),
+    mutationFn: ({ requestId, amount, paidAt, strategy }: { requestId: string; amount: number; paidAt: string; strategy?: OverpaymentStrategy }) =>
+      confirmPayment(requestId, { amountMinor: amount, paidAt, strategy }),
     onSuccess: () => {
       setStrategySheet(null);
       queryClient.invalidateQueries({ queryKey: ["/api/loans", loanId] });
@@ -182,7 +186,7 @@ export default function MasterLoanDetails() {
   });
 
   const previewMutation = useMutation({
-    mutationFn: ({ requestId, amount, strategy }: { requestId: string; amount: number; strategy: OverpaymentStrategy }) => previewPayment(requestId, { amountMinor: amount, paidAt: new Date().toISOString().slice(0, 10), strategy }),
+    mutationFn: ({ requestId, amount, paidAt, strategy }: { requestId: string; amount: number; paidAt: string; strategy: OverpaymentStrategy }) => previewPayment(requestId, { amountMinor: amount, paidAt, strategy }),
     onSuccess: (preview, variables) => setStrategySheet((current) => current ? { ...current, strategy: variables.strategy, preview } : current),
     onError: () => toast({ title: "Не удалось построить расчёт", variant: "destructive" }),
   });
@@ -259,12 +263,19 @@ export default function MasterLoanDetails() {
   const handleConfirmClick = (req: any) => {
     const confirmedAmount = Number(confirmedAmounts[req.id] ?? req.amount);
     const scheduledAmount = nextScheduledItem?.amount ?? 0;
-    const isOverpayment = confirmedAmount > scheduledAmount && scheduledAmount > 0;
+    const paidAt = toLocalCalendarDate();
+    const needsStrategy = nextScheduledItem && requiresPaymentStrategy({
+      frequency: loan.frequency,
+      paymentAmount: confirmedAmount,
+      scheduledAmount,
+      paidAt,
+      scheduledAt: nextScheduledItem.date,
+    });
 
-    if (isOverpayment && loan.frequency !== "once") {
-      setStrategySheet({ reqId: req.id, reqAmount: confirmedAmount, scheduledAmount });
+    if (needsStrategy) {
+      setStrategySheet({ reqId: req.id, reqAmount: confirmedAmount, scheduledAmount, paidAt });
     } else {
-      confirmMutation.mutate({ requestId: req.id, amount: confirmedAmount });
+      confirmMutation.mutate({ requestId: req.id, amount: confirmedAmount, paidAt });
     }
   };
 
@@ -513,8 +524,8 @@ export default function MasterLoanDetails() {
             scheduledAmount={strategySheet.scheduledAmount}
             selectedStrategy={strategySheet.strategy}
             preview={strategySheet.preview}
-            onPreview={(strategy) => previewMutation.mutate({ requestId: strategySheet.reqId, amount: strategySheet.reqAmount, strategy })}
-            onConfirm={() => confirmMutation.mutate({ requestId: strategySheet.reqId, amount: strategySheet.reqAmount, strategy: strategySheet.strategy })}
+            onPreview={(strategy) => previewMutation.mutate({ requestId: strategySheet.reqId, amount: strategySheet.reqAmount, paidAt: strategySheet.paidAt, strategy })}
+            onConfirm={() => confirmMutation.mutate({ requestId: strategySheet.reqId, amount: strategySheet.reqAmount, paidAt: strategySheet.paidAt, strategy: strategySheet.strategy })}
             onClose={() => setStrategySheet(null)}
             isPending={confirmMutation.isPending || previewMutation.isPending}
           />
