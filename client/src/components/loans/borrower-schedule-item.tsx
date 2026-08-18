@@ -60,7 +60,7 @@ export function BorrowerScheduleItem({ item, index }: { item: BorrowerScheduleIt
             <p className="font-semibold">Платёж #{index + 1}</p>
             {isPaid ? (
               <p className="text-xs font-medium text-green-700">
-                Оплата подтверждена: {formatDate(item.paidDate || item.date)}
+                Оплачено: {formatDate(item.paidDate || item.date)}
               </p>
             ) : isOverdue ? (
               <div className="text-xs">
