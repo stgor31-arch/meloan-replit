@@ -12,7 +12,8 @@ struct MeloanApp: App {
 }
 
 extension Color {
-    static let meloanBlue = Color(red: 0.13, green: 0.35, blue: 0.91)
+    static let meloanBlue = Color(red: 0.02, green: 0.48, blue: 0.77)
+    static let meloanNavy = Color(red: 0.078, green: 0.161, blue: 0.247)
 }
 extension Int64 {
     var rubles: String {
@@ -52,17 +53,17 @@ struct DemoEvent: Identifiable {
     init() {
         let now = Date()
         if let terms = try? LoanTerms(principal: 120_000_00, annualRateBasisPoints: 1800, months: 12),
-           let start = Calendar.current.date(byAdding: .month, value: -3, to: now) {
-            loans.append(DemoLoan(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? UUID(), name: "Александр", role: .lender, terms: terms, startDate: start, paidCount: 3, paymentReported: true))
+           let start = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 9, day: 15)) {
+            loans.append(DemoLoan(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? UUID(), name: "Алексей", role: .lender, terms: terms, startDate: start, paidCount: 3, paymentReported: true))
         }
-        if let terms = try? LoanTerms(principal: 30_000_00, annualRateBasisPoints: 0, months: 6) {
-            loans.append(DemoLoan(name: "Мария", role: .lender, terms: terms, startDate: now, paidCount: 2))
+        if let terms = try? LoanTerms(principal: 7_500_00, annualRateBasisPoints: 0, months: 3) {
+            loans.append(DemoLoan(name: "Елена", role: .lender, terms: terms, startDate: now, paidCount: 2))
         }
         if let terms = try? LoanTerms(principal: 60_000_00, annualRateBasisPoints: 1200, months: 6) {
             loans.append(DemoLoan(name: "Иван", role: .borrower, terms: terms, startDate: now, paidCount: 1))
         }
         events = [
-            DemoEvent(title: "Поступило сообщение об оплате", subtitle: "Александр · требуется подтверждение", symbol: "checkmark.circle"),
+            DemoEvent(title: "Поступило сообщение об оплате", subtitle: "Алексей · требуется подтверждение", symbol: "checkmark.circle"),
             DemoEvent(title: "Скоро платёж", subtitle: "Пример напоминания за 3 дня", symbol: "calendar"),
             DemoEvent(title: "Платёж подтверждён", subtitle: "Пример события в истории", symbol: "checkmark.seal")
         ]
@@ -107,8 +108,9 @@ struct RootView: View {
                 }.padding(32)
             } else {
                 TabView {
-                    NavigationStack { DashboardView() }.tabItem { Label("Обзор", systemImage: "square.grid.2x2") }
-                    NavigationStack { InboxView() }.tabItem { Label("Уведомления", systemImage: "bell") }
+                    NavigationStack { DashboardView() }.tabItem { Label("Обзор", systemImage: "house") }
+                    NavigationStack { LoanListView() }.tabItem { Label("Займы", systemImage: "arrow.left.arrow.right") }
+                    NavigationStack { InboxView() }.tabItem { Label("События", systemImage: "bell") }
                     NavigationStack { SettingsView() }.tabItem { Label("Профиль", systemImage: "person.crop.circle") }
                 }
             }
@@ -134,6 +136,75 @@ struct Card<Content: View>: View {
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
     }
 }
+struct HeroCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(.white)
+            .background(Color.meloanNavy, in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+struct RolePicker: View {
+    @Binding var role: LoanRole
+    @Namespace private var selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(LoanRole.allCases) { choice in
+                Button {
+                    if reduceMotion { role = choice }
+                    else { withAnimation(.smooth(duration: 0.30)) { role = choice } }
+                } label: {
+                    Text(choice.label)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundStyle(role == choice ? Color.primary : Color.secondary)
+                        .background {
+                            if role == choice {
+                                Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
+                                    .matchedGeometryEffect(id: "selection", in: selection)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("role-" + choice.rawValue)
+                .accessibilityAddTraits(role == choice ? [.isSelected] : [])
+            }
+        }
+        .padding(3)
+        .modifier(SignatureGlass(selected: false))
+    }
+}
+struct LoanTile: View {
+    let loan: DemoLoan
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(String(loan.name.prefix(1)))
+                .font(.headline.weight(.semibold)).foregroundStyle(Color.meloanBlue)
+                .frame(width: 42, height: 42)
+                .background(Color.meloanBlue.opacity(0.13), in: Circle())
+            VStack(alignment: .leading, spacing: 6) {
+                Text(loan.name).font(.headline)
+                Text(loan.terms.rateLabel).font(.subheadline).foregroundStyle(Color.meloanBlue)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 5) {
+                Text(loan.outstandingPrincipal.rubles).font(.headline).monospacedDigit()
+                if loan.paymentReported {
+                    Text("Платёж заявлен").font(.caption).foregroundStyle(.orange)
+                } else if loan.nextPayment == nil {
+                    Text("Закрыт").font(.caption).foregroundStyle(.green)
+                } else { Text("Активен").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+func demoLoanIdentifier(_ loan: DemoLoan) -> String {
+    loan.id.uuidString == "00000000-0000-0000-0000-000000000001" ? "loan-demo-lender" : "loan-" + loan.id.uuidString
+}
 struct MoneyLine: View {
     let title: String
     let amount: Int64
@@ -143,57 +214,98 @@ struct MoneyLine: View {
 }
 struct DashboardView: View {
     @EnvironmentObject private var store: DemoStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var creating = false
     private var visible: [DemoLoan] { store.loans.filter { $0.role == store.role } }
     private var total: Int64 { visible.reduce(0) { $0 + $1.outstandingPrincipal } }
+    private var nearest: DemoLoan? {
+        visible.filter { $0.nextDate != nil }.min { ($0.nextDate ?? .distantFuture) < ($1.nextDate ?? .distantFuture) }
+    }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 DemoBanner()
-                HStack(spacing: 8) {
-                    ForEach(LoanRole.allCases) { role in
-                        Button { store.role = role } label: {
-                            Text(role.label).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                                .foregroundStyle(store.role == role ? Color.white : Color.primary)
-                                .background(store.role == role ? Color.meloanBlue : Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-                        }.buttonStyle(.plain).accessibilityIdentifier("role-" + role.rawValue)
-                    }
+                RolePicker(role: $store.role)
+                HeroCard {
+                    Text("Остаток основного долга").font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                    Text(total.rubles)
+                        .font(.system(.largeTitle, design: .default, weight: .bold)).monospacedDigit()
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                    HStack {
+                        Text("\(visible.filter { $0.nextPayment != nil }.count) активных займа")
+                        Spacer(minLength: 8)
+                        Text(store.role.label)
+                    }.font(.caption).foregroundStyle(.white.opacity(0.78))
                 }
-                Card {
-                    Text(store.role.label).font(.subheadline).foregroundStyle(.secondary)
-                    Text(total.rubles).font(.system(.largeTitle, design: .default, weight: .bold)).monospacedDigit()
-                        .contentTransition(.numericText())
-                    Divider()
-                    MoneyLine(title: store.role == .lender ? "Будущие проценты к получению" : "Будущие проценты к уплате", amount: visible.reduce(0) { $0 + $1.futureInterest }).font(.subheadline)
-                }
-                HStack { Text("Займы").font(.title2.bold()); Spacer(); Button { creating = true } label: { Image(systemName: "plus.circle.fill").font(.title2) }.accessibilityLabel("Новый заём") }
-                ForEach(visible) { loan in
+                if let loan = nearest, let next = loan.nextPayment, let date = loan.nextDate {
                     NavigationLink { LoanDetailView(id: loan.id) } label: {
                         Card {
+                            Text("Ближайший платёж").font(.subheadline).foregroundStyle(.secondary)
                             HStack {
-                                VStack(alignment: .leading, spacing: 5) { Text(loan.name).font(.headline); Text(loan.terms.rateLabel).font(.subheadline).foregroundStyle(Color.meloanBlue) }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                Text(date.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "ru_RU"))))
+                                    .font(.title2.bold())
+                                Spacer(minLength: 8)
+                                Text(next.payment.rubles).font(.title2.bold()).monospacedDigit()
                             }
-                            Text(loan.outstandingPrincipal.rubles).font(.title2.bold()).monospacedDigit()
-                            ProgressView(value: Double(loan.paidPrincipal), total: Double(loan.terms.principal)).tint(Color.meloanBlue)
-                            if loan.paymentReported {
-                                Label("Ожидает подтверждения", systemImage: "clock").font(.caption.weight(.medium)).foregroundStyle(.orange)
-                            } else if let next = loan.nextPayment {
-                                Text("Следующий платёж · \(next.payment.rubles)").font(.caption).foregroundStyle(.secondary)
-                            } else { Label("Закрыт", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green) }
+                            Text(loan.name + " · " + loan.terms.rateLabel).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
-                    .accessibilityIdentifier(loan.id.uuidString == "00000000-0000-0000-0000-000000000001" ? "loan-demo-lender" : "loan-" + loan.id.uuidString)
+                }
+                Text("Активные займы").font(.title2.bold())
+                Card {
+                    if visible.isEmpty { Text("Пока нет займов").foregroundStyle(.secondary) }
+                    ForEach(visible) { loan in
+                        NavigationLink { LoanDetailView(id: loan.id) } label: { LoanTile(loan: loan) }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(demoLoanIdentifier(loan))
+                        if loan.id != visible.last?.id { Divider() }
+                    }
+                }
+                Button { creating = true } label: {
+                    Label("Новый заём", systemImage: "plus").font(.headline)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                }.modifier(PrimaryAction())
+            }.padding(20)
+        }
+        .background { BrandCanvas() }
+        .navigationTitle("Мои займы")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { creating = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Новый заём")
+            }
+        }
+        .sheet(isPresented: $creating) { NavigationStack { CreateLoanView() } }
+    }
+}
+struct LoanListView: View {
+    @EnvironmentObject private var store: DemoStore
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                DemoBanner()
+                ForEach(LoanRole.allCases) { role in
+                    let loans = store.loans.filter { $0.role == role }
+                    if !loans.isEmpty {
+                        Text(role.label).font(.title2.bold())
+                        Card {
+                            ForEach(loans) { loan in
+                                NavigationLink { LoanDetailView(id: loan.id) } label: { LoanTile(loan: loan) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier(demoLoanIdentifier(loan))
+                                if loan.id != loans.last?.id { Divider() }
+                            }
+                        }
+                    }
                 }
             }.padding(20)
-        }.background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Meloan")
-        .sheet(isPresented: $creating) { NavigationStack { CreateLoanView() } }
+        }.background { BrandCanvas() }
+        .navigationTitle("Займы")
     }
 }
 struct LoanDetailView: View {
     @EnvironmentObject private var store: DemoStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let id: UUID
     @State private var showConfirm = false
     @State private var showDoc = false
@@ -204,16 +316,47 @@ struct LoanDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         DemoBanner()
-                        Card {
-                            Text("Остаток основного долга").font(.subheadline).foregroundStyle(.secondary)
+                        HeroCard {
+                            Text("Остаток основного долга").font(.subheadline).foregroundStyle(.white.opacity(0.78))
                             Text(loan.outstandingPrincipal.rubles).font(.largeTitle.bold()).monospacedDigit()
-                            Text(loan.terms.rateLabel).font(.headline).foregroundStyle(Color.meloanBlue)
-                            ProgressView(value: Double(loan.paidPrincipal), total: Double(loan.terms.principal))
-                            MoneyLine(title: "Выдано", amount: loan.terms.principal)
-                            MoneyLine(title: "Погашено основного долга", amount: loan.paidPrincipal)
+                                .contentTransition(reduceMotion ? .identity : .numericText())
+                            Text(loan.terms.rateLabel).font(.headline).foregroundStyle(Color.cyan)
+                            ProgressView(value: Double(loan.paidPrincipal), total: Double(loan.terms.principal)).tint(.cyan)
                         }
+                        if let next = loan.nextPayment {
+                            Card {
+                                Text("Следующий платёж").font(.subheadline).foregroundStyle(.secondary)
+                                Text(next.payment.rubles).font(.title.bold()).monospacedDigit()
+                                if let date = loan.nextDate { Text(date.formatted(date: .long, time: .omitted)).font(.subheadline).foregroundStyle(.secondary) }
+                                Divider()
+                                MoneyLine(title: "Основной долг", amount: next.principal)
+                                MoneyLine(title: "Проценты", amount: next.interest)
+                                GeometryReader { geo in
+                                    let ratio = next.payment > 0 ? Double(next.principal) / Double(next.payment) : 0
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.cyan.opacity(0.50))
+                                        Capsule().fill(Color.meloanBlue).frame(width: geo.size.width * ratio)
+                                    }
+                                }.frame(height: 8).accessibilityHidden(true)
+                                if loan.role == .lender && loan.paymentReported {
+                                    Button { showConfirm = true } label: {
+                                        Text("Подтвердить получение").frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    }.modifier(PrimaryAction())
+                                        .accessibilityIdentifier("payment-confirm")
+                                } else if loan.role == .borrower && !loan.paymentReported {
+                                    Button { showConfirm = true } label: {
+                                        Text("Сообщить об оплате").frame(maxWidth: .infinity).padding(.vertical, 6)
+                                    }.modifier(PrimaryAction())
+                                } else if loan.paymentReported {
+                                    Label("Ожидает подтверждения", systemImage: "clock").foregroundStyle(.orange).font(.subheadline)
+                                } else {
+                                    Text("Ожидаем сообщение заёмщика").foregroundStyle(.secondary).font(.subheadline)
+                                }
+                                if let amountMessage { Label(amountMessage, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.subheadline) }
+                            }
+                        } else { Label("Заём закрыт", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.headline) }
                         Card {
-                            Text("Проценты").font(.headline)
+                            Text("Проценты по займу").font(.headline)
                             MoneyLine(title: "Уже уплачено", amount: loan.paidInterest)
                             MoneyLine(title: "Осталось по графику", amount: loan.futureInterest)
                             GeometryReader { geo in
@@ -225,28 +368,6 @@ struct LoanDetailView: View {
                                 }
                             }.frame(height: 8).accessibilityHidden(true)
                         }
-                        if let next = loan.nextPayment {
-                            Card {
-                                Text("Следующий платёж").font(.subheadline).foregroundStyle(.secondary)
-                                Text(next.payment.rubles).font(.title.bold()).monospacedDigit()
-                                if let date = loan.nextDate { Text(date.formatted(date: .long, time: .omitted)).font(.subheadline).foregroundStyle(.secondary) }
-                                Divider()
-                                MoneyLine(title: "Основной долг", amount: next.principal)
-                                MoneyLine(title: "Проценты", amount: next.interest)
-                                if loan.role == .lender && loan.paymentReported {
-                                    Button("Подтвердить получение") { showConfirm = true }
-                                        .buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
-                                        .accessibilityIdentifier("payment-confirm")
-                                } else if loan.role == .borrower && !loan.paymentReported {
-                                    Button("Сообщить об оплате") { showConfirm = true }.buttonStyle(.borderedProminent)
-                                } else if loan.paymentReported {
-                                    Label("Ожидает подтверждения", systemImage: "clock").foregroundStyle(.orange).font(.subheadline)
-                                } else {
-                                    Text("Ожидаем сообщение заёмщика").foregroundStyle(.secondary).font(.subheadline)
-                                }
-                                if let amountMessage { Label(amountMessage, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.subheadline) }
-                            }
-                        } else { Label("Заём закрыт", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.headline) }
                         Card {
                             Text("График платежей").font(.headline)
                             ForEach(loan.schedule) { row in
@@ -270,11 +391,15 @@ struct LoanDetailView: View {
                         ShareLink(item: "Meloan · пример займа (не договор) на \(loan.terms.principal.rubles), \(loan.terms.rateLabel).") { Label("Поделиться примером", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, alignment: .leading) }
                             .buttonStyle(.bordered)
                     }.padding(20)
-                }.background(Color(uiColor: .systemGroupedBackground))
-                .navigationTitle(loan.name).navigationBarTitleDisplayMode(.inline)
+                }.background { BrandCanvas() }
+                .navigationTitle(loan.name).navigationBarTitleDisplayMode(.large)
                 .sheet(isPresented: $showConfirm) {
                     PaymentReview(loan: loan) {
-                        store.payment(id, confirm: loan.role == .lender)
+                        if reduceMotion {
+                            store.payment(id, confirm: loan.role == .lender)
+                        } else {
+                            withAnimation(.smooth(duration: 0.38)) { store.payment(id, confirm: loan.role == .lender) }
+                        }
                         amountMessage = store.lastMessage
                         showConfirm = false
                     }.environmentObject(store)
@@ -326,9 +451,9 @@ struct PaymentReview: View {
             } label: {
                 Label("Подтвердить (демо)", systemImage: store.localLock ? "faceid" : "checkmark")
                     .frame(maxWidth: .infinity).padding(.vertical, 7)
-            }.buttonStyle(.borderedProminent).disabled(working).accessibilityIdentifier("demo-confirm-payment")
+            }.modifier(PrimaryAction()).disabled(working).accessibilityIdentifier("demo-confirm-payment")
             Spacer(minLength: 0)
-        }.padding(24).presentationDetents([.medium, .large])
+        }.padding(24).presentationDetents([.large])
     }
 }
 struct CreateLoanView: View {
@@ -393,7 +518,7 @@ struct InboxView: View {
                     }.padding(.vertical, 6)
                 }
             }
-        }.navigationTitle("Уведомления")
+        }.scrollContentBackground(.hidden).background { BrandCanvas() }.navigationTitle("Уведомления")
     }
 }
 struct SettingsView: View {
@@ -422,7 +547,7 @@ struct SettingsView: View {
             }
             if !message.isEmpty { Text(message).font(.footnote) }
             Section("О приложении") { Text("Meloan помогает учитывать частные займы. Не выдаёт займы и не переводит деньги.") }
-        }.navigationTitle("Профиль")
+        }.scrollContentBackground(.hidden).background { BrandCanvas() }.navigationTitle("Профиль")
          .task { localLockUI = store.localLock; await refresh() }
     }
     private func refresh() async {

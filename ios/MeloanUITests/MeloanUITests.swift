@@ -22,3 +22,17 @@ final class MeloanUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Платёж зафиксирован"].waitForExistence(timeout: 5))
     }
 }
+
+extension MeloanUITests {
+    func testNativeNavigationAndLoanList() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-meloan-ui-test"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Обзор"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Займы"].exists)
+        XCTAssertTrue(app.tabBars.buttons["События"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Профиль"].exists)
+        app.tabBars.buttons["Займы"].tap()
+        XCTAssertTrue(app.buttons["loan-demo-lender"].waitForExistence(timeout: 5))
+    }
+}
