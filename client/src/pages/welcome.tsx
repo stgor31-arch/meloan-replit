@@ -1,4 +1,5 @@
 import React from "react";
+import { HOME_HEADING, HOME_INTRO, HOME_PURPOSE } from "@shared/public-seo-content";
 import { useLocation } from "wouter";
 import {
   ArrowRight,
@@ -75,12 +76,12 @@ export default function Welcome() {
             <FileCheck2 className="h-10 w-10 text-white/70" />
           </div>
           <h1 className="relative max-w-[18rem] text-[1.35rem] font-bold leading-tight tracking-[-0.02em]">
-            Учёт частного займа без таблиц и споров
+            {HOME_HEADING}
           </h1>
           <p className="relative mt-3 max-w-[20rem] text-sm leading-5 text-blue-50">
-            Meloan не выдаёт займы и не подбирает участников. Сервис помогает
-            зафиксировать условия и вести общий график.
+            {HOME_INTRO}
           </p>
+          <p className="relative mt-2 max-w-[20rem] text-sm leading-5 text-blue-50">{HOME_PURPOSE}</p>
           <a
             href="/demo-loan"
             className="relative mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 shadow-sm outline-none transition-transform active:translate-y-px focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-700"
