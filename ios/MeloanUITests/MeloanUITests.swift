@@ -20,6 +20,9 @@ final class MeloanUITests: XCTestCase {
         XCTAssertTrue(app.buttons["demo-confirm-payment"].waitForExistence(timeout: 5))
         app.buttons["demo-confirm-payment"].tap()
         XCTAssertTrue(app.staticTexts["Платёж зафиксирован"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["payment-success-done"].exists)
+        app.buttons["payment-success-done"].tap()
+        XCTAssertFalse(app.buttons["demo-confirm-payment"].exists)
     }
 }
 

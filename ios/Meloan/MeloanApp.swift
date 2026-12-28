@@ -76,13 +76,14 @@ struct DemoEvent: Identifiable {
         events.insert(DemoEvent(title: "Создан пример займа", subtitle: name, symbol: "doc.badge.plus"), at: 0)
         return loan.id
     }
-    func payment(_ id: UUID, confirm: Bool) {
-        guard let i = loans.firstIndex(where: { $0.id == id }) else { return }
+    @discardableResult func payment(_ id: UUID, confirm: Bool) -> Bool {
+        guard let i = loans.firstIndex(where: { $0.id == id }) else { return false }
         let changed = confirm ? loans[i].confirmPayment() : loans[i].reportNextPayment()
-        guard changed else { return }
+        guard changed else { return false }
         let message = confirm ? "Платёж зафиксирован" : "Сообщение об оплате создано"
         lastMessage = message
         events.insert(DemoEvent(title: message, subtitle: loans[i].name + " · демонстрация", symbol: "checkmark.circle.fill"), at: 0)
+        return true
     }
     func authenticate(reason: String) async -> Bool {
         let context = LAContext()
@@ -395,13 +396,14 @@ struct LoanDetailView: View {
                 .navigationTitle(loan.name).navigationBarTitleDisplayMode(.large)
                 .sheet(isPresented: $showConfirm) {
                     PaymentReview(loan: loan) {
+                        let changed: Bool
                         if reduceMotion {
-                            store.payment(id, confirm: loan.role == .lender)
+                            changed = store.payment(id, confirm: loan.role == .lender)
                         } else {
-                            withAnimation(.smooth(duration: 0.38)) { store.payment(id, confirm: loan.role == .lender) }
+                            changed = withAnimation(.smooth(duration: 0.38)) { store.payment(id, confirm: loan.role == .lender) }
                         }
-                        amountMessage = store.lastMessage
-                        showConfirm = false
+                        if changed { amountMessage = store.lastMessage }
+                        return changed
                     }.environmentObject(store)
                 }
                 .sheet(isPresented: $showDoc) {
@@ -422,38 +424,72 @@ struct LoanDetailView: View {
 }
 struct PaymentReview: View {
     @EnvironmentObject private var store: DemoStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let loan: DemoLoan
-    let onConfirm: () -> Void
-    @State private var failed = false
+    let onConfirm: () -> Bool
+    @State private var failureMessage: String?
     @State private var working = false
+    @State private var completed = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            Capsule().fill(Color.secondary.opacity(0.3)).frame(width: 38, height: 5).frame(maxWidth: .infinity).padding(.top, 12)
-            Image(systemName: "checkmark.circle").font(.system(size: 44, weight: .light)).foregroundStyle(Color.meloanBlue)
-            Text(loan.role == .lender ? "Подтвердить получение?" : "Сообщить об оплате?").font(.title.bold())
-            if let payment = loan.nextPayment {
-                Text(payment.payment.rubles).font(.largeTitle.bold()).monospacedDigit()
-                MoneyLine(title: "Основной долг", amount: payment.principal)
-                MoneyLine(title: "Проценты", amount: payment.interest)
-            }
-            Text("Демонстрация. Деньги не переводятся. Запись об оплате будет добавлена только в этот пример.").font(.footnote).foregroundStyle(.secondary)
-            if failed { Text("Не удалось подтвердить личность. Попробуйте снова.").foregroundStyle(.red).font(.footnote) }
-            Button {
-                working = true
-                Task {
-                    if store.localLock {
-                        guard await store.authenticate(reason: "Подтвердить запись об оплате") else {
-                            failed = true; working = false; return
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Capsule().fill(Color.secondary.opacity(0.3)).frame(width: 38, height: 5).frame(maxWidth: .infinity).padding(.top, 12)
+                if completed {
+                    VStack(spacing: 20) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 66, weight: .light)).foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                        Text(loan.role == .lender ? "Платёж зафиксирован" : "Сообщение об оплате создано").font(.title.bold()).multilineTextAlignment(.center)
+                        Text("Демонстрационная запись добавлена в историю.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if let updated = store.loan(loan.id) {
+                            Text(updated.outstandingPrincipal.rubles).font(.largeTitle.bold()).monospacedDigit()
+                            Text("Остаток основного долга").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Button { dismiss() } label: { Text("Готово").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 7) }
+                            .modifier(PrimaryAction()).accessibilityIdentifier("payment-success-done")
+                    }.frame(maxWidth: .infinity).padding(.top, 30)
+                    .transition(.opacity)
+                } else {
+                    Image(systemName: "checkmark.circle").font(.system(size: 44, weight: .light)).foregroundStyle(Color.meloanBlue)
+                    Text(loan.role == .lender ? "Подтвердить получение?" : "Сообщить об оплате?").font(.title.bold())
+                    if let payment = loan.nextPayment {
+                        Text(payment.payment.rubles).font(.largeTitle.bold()).monospacedDigit()
+                        Card {
+                            MoneyLine(title: "Основной долг", amount: payment.principal)
+                            Divider()
+                            MoneyLine(title: "Проценты", amount: payment.interest)
                         }
                     }
-                    onConfirm()
+                    Text("Демонстрация. Деньги не переводятся. Запись об оплате будет добавлена только в этот пример.").font(.footnote).foregroundStyle(.secondary)
+                    if let failureMessage { Text(failureMessage).foregroundStyle(.red).font(.footnote) }
+                    Button {
+                        guard !working else { return }
+                        working = true
+                        Task {
+                            if store.localLock {
+                                guard await store.authenticate(reason: "Подтвердить запись об оплате") else {
+                                    failureMessage = "Не удалось подтвердить личность. Попробуйте снова."; working = false; return
+                                }
+                            }
+                            if onConfirm() {
+                                if reduceMotion { completed = true }
+                                else { withAnimation(.smooth(duration: 0.35)) { completed = true } }
+                            } else {
+                                failureMessage = "Запись уже обработана или недоступна."
+                            }
+                            working = false
+                        }
+                    } label: {
+                        Label("Подтвердить (демо)", systemImage: store.localLock ? "faceid" : "checkmark")
+                            .frame(maxWidth: .infinity).padding(.vertical, 7)
+                    }.modifier(PrimaryAction()).disabled(working).accessibilityIdentifier("demo-confirm-payment")
                 }
-            } label: {
-                Label("Подтвердить (демо)", systemImage: store.localLock ? "faceid" : "checkmark")
-                    .frame(maxWidth: .infinity).padding(.vertical, 7)
-            }.modifier(PrimaryAction()).disabled(working).accessibilityIdentifier("demo-confirm-payment")
-            Spacer(minLength: 0)
-        }.padding(24).presentationDetents([.large])
+            }.padding(24)
+        }
+        .background { BrandCanvas() }
+        .presentationDetents([.large])
+        .sensoryFeedback(.success, trigger: completed) { old, new in !old && new }
     }
 }
 struct CreateLoanView: View {
