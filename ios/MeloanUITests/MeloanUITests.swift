@@ -1,0 +1,24 @@
+import XCTest
+final class MeloanUITests: XCTestCase {
+    func testOverviewShowsInterestAndRoles() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-meloan-ui-test"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Демонстрационные данные"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["18% годовых"].exists)
+        app.buttons["role-borrower"].tap()
+        XCTAssertTrue(app.staticTexts["Я должен"].exists)
+    }
+    func testPaymentDetailsAndNotifications() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-meloan-ui-test"]
+        app.launch()
+        app.buttons["loan-demo-lender"].tap()
+        XCTAssertTrue(app.staticTexts["Основной долг"].exists)
+        XCTAssertTrue(app.staticTexts["Проценты"].exists)
+        app.buttons["payment-confirm"].tap()
+        XCTAssertTrue(app.buttons["demo-confirm-payment"].waitForExistence(timeout: 5))
+        app.buttons["demo-confirm-payment"].tap()
+        XCTAssertTrue(app.staticTexts["Платёж зафиксирован"].waitForExistence(timeout: 5))
+    }
+}
