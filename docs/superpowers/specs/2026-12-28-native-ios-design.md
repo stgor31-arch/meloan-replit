@@ -1,0 +1,8 @@
+# Meloan iPhone
+Approved visual direction: native SwiftUI, SF Pro and system controls, calm blue accent, light/dark mode, accessible text. Figma design https://www.figma.com/design/7TLkouCQrA8oP8gyzl5AMF.
+- One existing account with both lender and borrower roles; invitee can use web without installing. Never handle or claim to transfer money.
+- Overview with outstanding principal, annual rate (0% explicitly), next payment and principal/interest breakdown, actual paid interest and future scheduled interest. Server is authoritative for real loans.
+- Creation and sharing, review of terms, agreement, payment reporting and confirmation, documents, notification timeline.
+- Secure native sign-in: one verified existing-account link, renewable revocable session secured in Keychain, Face ID/device passcode; passkey for reauthentication/recovery; no unverified phone-only claim of account ownership. Explicit biometric confirmation of recorded payment, not a transfer. Never embed production credentials. Distinct test/demo mode.
+- APNs native remote alerts, event inbox independent of push, permission state and notification check, device tokens bound to user; no claim of delivery from APNs acceptance. Due minus 3 and 1 days, due day, overdue, payment reported and confirmed. No sensitive lockscreen details by default.
+- First deliverable: standalone native UI demo with local illustrative data, loan workflow and tests, isolated branch. Existing web production, DB, auth and notification settings unchanged. Next deliverable: separate secure backend changes and integration (staging, passkeys, APNs and device testing) before TestFlight or release.
