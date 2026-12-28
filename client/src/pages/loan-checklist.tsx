@@ -1,19 +1,7 @@
 import React from "react";
+import { CHECKLIST_ITEMS } from "@shared/public-seo-content";
 import { ArrowRight, Check } from "lucide-react";
 import { PublicContentLayout } from "@/components/public/public-content-layout";
-
-const CHECKLIST_ITEMS = [
-  "Сумма и валюта",
-  "Процентная ставка или отсутствие процентов",
-  "Срок и даты платежей",
-  "Способ передачи денег",
-  "Способ и назначение платежей",
-  "Условия досрочного погашения",
-  "Последствия просрочки",
-  "Порядок подтверждения оплат",
-  "Документы и реквизиты сторон",
-  "Порядок изменения условий",
-] as const;
 
 export default function LoanChecklistPage() {
   return (

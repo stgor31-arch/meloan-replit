@@ -1,4 +1,5 @@
 import React from "react";
+import { WORKFLOW_STEPS } from "@shared/public-seo-content";
 import {
   ArrowRight,
   CalendarDays,
@@ -8,32 +9,8 @@ import {
 } from "lucide-react";
 import { PublicContentLayout } from "@/components/public/public-content-layout";
 
-const STEPS = [
-  {
-    title: "Согласуйте условия",
-    description:
-      "Стороны самостоятельно договариваются о сумме, ставке, сроке и порядке расчётов.",
-    icon: Handshake,
-  },
-  {
-    title: "Получите график",
-    description:
-      "Займодавец фиксирует условия и получает рассчитанный график платежей.",
-    icon: CalendarDays,
-  },
-  {
-    title: "Подтвердите договорённость",
-    description:
-      "Заёмщик проверяет приглашение и подтверждает согласованные условия.",
-    icon: ListChecks,
-  },
-  {
-    title: "Ведите общую историю",
-    description:
-      "Стороны отмечают и подтверждают платежи, видят одинаковый остаток и историю.",
-    icon: History,
-  },
-] as const;
+const ICONS = [Handshake, CalendarDays, ListChecks, History] as const;
+const STEPS = WORKFLOW_STEPS.map((step, index) => ({ ...step, icon: ICONS[index] }));
 
 export default function HowItWorksPage() {
   return (
