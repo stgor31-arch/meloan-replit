@@ -9,9 +9,40 @@ permissions:
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Select iOS 26 SDK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > /tmp/meloan-xcode
+          import glob, re
+          candidates = []
+          for path in glob.glob('/Applications/Xcode_26*.app'):
+              m = re.search(r'Xcode_(26(?:\.\d+)*)\.app
+        working-directory: ios
+        run: swift test
+      - name: Generate project
+        working-directory: ios
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Compile unsigned simulator build
+        working-directory: ios
+        run: xcodebuild -project Meloan.xcodeproj -scheme Meloan -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Compile UI tests
+        working-directory: ios
+        run: xcodebuild -project Meloan.xcodeproj -scheme Meloan -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing
+, path)
+              if m:
+                  candidates.append((tuple(map(int, m.group(1).split('.'))), path))
+          if not candidates:
+              raise SystemExit('No stable Xcode 26 installation on runner')
+          print(max(candidates)[1])
+          PY
+          sudo xcode-select -s "$(cat /tmp/meloan-xcode)/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list devices available
       - name: Swift core tests
         working-directory: ios
         run: swift test
@@ -26,3 +57,63 @@ jobs:
       - name: Compile UI tests
         working-directory: ios
         run: xcodebuild -project Meloan.xcodeproj -scheme Meloan -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Select and boot iOS 26 iPhone
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > /tmp/meloan-devices.json
+          python3 - <<'PY' > /tmp/meloan-simulator
+          import json, re
+          choices = []
+          for runtime, devices in json.load(open('/tmp/meloan-devices.json'))['devices'].items():
+              m = re.search(r'iOS-(26(?:-\d+)*)$', runtime)
+              if not m:
+                  continue
+              for d in devices:
+                  if d.get('isAvailable') and d['name'].startswith('iPhone'):
+                      name = d['name']
+                      choices.append((tuple(map(int,m.group(1).split('-'))),
+                                      'Pro' in name and 'Max' not in name, name, d['udid']))
+          if not choices:
+              raise SystemExit('No available iOS 26 iPhone simulator')
+          print(max(choices)[-1])
+          PY
+          DEVICE="$(cat /tmp/meloan-simulator)"
+          echo "MELOAN_SIMULATOR=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+      - name: Capture actual demo overview
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          mkdir -p simulator-preview
+          APP="$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*/Build/Products/Debug-iphonesimulator/Meloan.app' -type d -print -quit)"
+          test -n "$APP"
+          xcrun simctl install "$MELOAN_SIMULATOR" "$APP"
+          xcrun simctl ui "$MELOAN_SIMULATOR" appearance light
+          xcrun simctl launch "$MELOAN_SIMULATOR" ru.meloan.ios.demo -meloan-ui-test
+          sleep 5
+          xcrun simctl io "$MELOAN_SIMULATOR" screenshot simulator-preview/overview-light.png
+          xcrun simctl ui "$MELOAN_SIMULATOR" appearance dark
+          sleep 2
+          xcrun simctl io "$MELOAN_SIMULATOR" screenshot simulator-preview/overview-dark.png
+          xcrun simctl ui "$MELOAN_SIMULATOR" appearance light
+          xcrun simctl terminate "$MELOAN_SIMULATOR" ru.meloan.ios.demo
+      - name: Upload simulator screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Meloan-iOS26-preview
+          path: ios/simulator-preview/*.png
+          if-no-files-found: error
+      - name: Execute UI tests
+        working-directory: ios
+        run: |
+          xcodebuild -project Meloan.xcodeproj -scheme Meloan -configuration Debug -destination "id=$MELOAN_SIMULATOR" -parallel-testing-enabled NO -resultBundlePath /tmp/MeloanUITests.xcresult CODE_SIGNING_ALLOWED=NO test
+      - name: Upload UI test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Meloan-UI-test-results
+          path: /tmp/MeloanUITests.xcresult
+          if-no-files-found: ignore
