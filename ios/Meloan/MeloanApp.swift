@@ -201,6 +201,7 @@ struct LoanTile: View {
             }
         }
         .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 }
 func demoLoanIdentifier(_ loan: DemoLoan) -> String {
