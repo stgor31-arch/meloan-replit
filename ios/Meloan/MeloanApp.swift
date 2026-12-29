@@ -262,10 +262,6 @@ struct DashboardView: View {
                         if loan.id != visible.last?.id { Divider() }
                     }
                 }
-                Button { creating = true } label: {
-                    Label("Новый заём", systemImage: "plus").font(.headline)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                }.modifier(PrimaryAction())
             }.padding(20)
         }
         .background { BrandCanvas() }
