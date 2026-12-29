@@ -19,21 +19,7 @@ jobs:
           import glob, re
           candidates = []
           for path in glob.glob('/Applications/Xcode_26*.app'):
-              m = re.search(r'Xcode_(26(?:\.\d+)*)\.app
-        working-directory: ios
-        run: swift test
-      - name: Generate project
-        working-directory: ios
-        run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate
-      - name: Compile unsigned simulator build
-        working-directory: ios
-        run: xcodebuild -project Meloan.xcodeproj -scheme Meloan -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-      - name: Compile UI tests
-        working-directory: ios
-        run: xcodebuild -project Meloan.xcodeproj -scheme Meloan -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build-for-testing
-, path)
+              m = re.search(r'Xcode_(26(?:\.\d+)*)\.app$', path)
               if m:
                   candidates.append((tuple(map(int, m.group(1).split('.'))), path))
           if not candidates:
