@@ -39,3 +39,38 @@ extension MeloanUITests {
         XCTAssertTrue(app.buttons["loan-demo-lender"].waitForExistence(timeout: 5))
     }
 }
+
+extension MeloanUITests {
+    func testWelcomeExploreWithoutRegistration() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-meloan-ui-test", "-meloan-onboarding-test"]
+        app.launch()
+        XCTAssertTrue(app.buttons["welcome-demo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Учёт частных займов"].exists)
+        app.buttons["welcome-demo"].tap()
+        XCTAssertTrue(app.staticTexts["Демонстрационные данные"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Обзор"].exists)
+    }
+
+    func testWelcomeBorrowerStartsExample() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-meloan-ui-test", "-meloan-onboarding-test"]
+        app.launch()
+        XCTAssertTrue(app.buttons["welcome-borrower"].waitForExistence(timeout: 10))
+        app.buttons["welcome-borrower"].tap()
+        XCTAssertTrue(app.navigationBars["Новый заём"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Демонстрационные данные"].exists)
+        XCTAssertTrue(app.buttons["Я должен"].exists || app.staticTexts["Я должен"].exists)
+    }
+
+    func testHelpAvailableFromProfile() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-meloan-ui-test"]
+        app.launch()
+        app.tabBars.buttons["Профиль"].tap()
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["profile-help"].waitForExistence(timeout: 5))
+        app.buttons["profile-help"].tap()
+        XCTAssertTrue(app.navigationBars["Как это работает"].waitForExistence(timeout: 5))
+    }
+}

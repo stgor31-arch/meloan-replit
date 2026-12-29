@@ -98,6 +98,22 @@ struct DemoEvent: Identifiable {
 struct RootView: View {
     @EnvironmentObject private var store: DemoStore
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+    @AppStorage("meloan.demo.welcomeSeenV1") private var welcomeSeen = false
+    @State private var testWelcome = ProcessInfo.processInfo.arguments.contains("-meloan-onboarding-test")
+    @State private var creatingRole: LoanRole?
+    @State private var showAccountInfo = false
+    private var testing: Bool { ProcessInfo.processInfo.arguments.contains("-meloan-ui-test") }
+    private var showWelcome: Bool { testWelcome || (!testing && !welcomeSeen) }
+
+    private func enterDemo(_ role: LoanRole?, create: Bool = false) {
+        if let role { store.role = role }
+        if reduceMotion { welcomeSeen = true; testWelcome = false }
+        else { withAnimation(.smooth(duration: 0.35)) { welcomeSeen = true; testWelcome = false } }
+        if create { creatingRole = role }
+    }
+
     var body: some View {
         Group {
             if store.locked {
@@ -107,6 +123,14 @@ struct RootView: View {
                     Text("Откройте приложение").foregroundStyle(.secondary)
                     Button("Разблокировать") { Task { await store.unlock() } }.buttonStyle(.borderedProminent)
                 }.padding(32)
+            } else if showWelcome {
+                WelcomeView(
+                    onLend: { enterDemo(.lender, create: true) },
+                    onBorrow: { enterDemo(.borrower, create: true) },
+                    onExplore: { enterDemo(.lender) },
+                    onSignIn: { showAccountInfo = true }
+                )
+                .transition(.opacity)
             } else {
                 TabView {
                     NavigationStack { DashboardView() }.tabItem { Label("Обзор", systemImage: "house") }
@@ -115,6 +139,13 @@ struct RootView: View {
                     NavigationStack { SettingsView() }.tabItem { Label("Профиль", systemImage: "person.crop.circle") }
                 }
             }
+        }
+        .sheet(item: $creatingRole) { role in NavigationStack { CreateLoanView(initialRole: role) } }
+        .alert("Вход в Meloan", isPresented: $showAccountInfo) {
+            Button("Открыть meloan.ru") { if let url = URL(string: "https://meloan.ru") { openURL(url) } }
+            Button("Закрыть", role: .cancel) {}
+        } message: {
+            Text("В этой демонстрационной сборке аккаунт ещё не подключён. Войти в действующий аккаунт можно на сайте.")
         }
         .onChange(of: phase) { _, value in
             if value == .background && store.localLock { store.locked = true }
@@ -273,7 +304,7 @@ struct DashboardView: View {
                     .accessibilityLabel("Новый заём")
             }
         }
-        .sheet(isPresented: $creating) { NavigationStack { CreateLoanView() } }
+        .sheet(isPresented: $creating) { NavigationStack { CreateLoanView(initialRole: store.role) } }
     }
 }
 struct LoanListView: View {
@@ -496,8 +527,9 @@ struct CreateLoanView: View {
     @State private var amount = ""
     @State private var rate = "0"
     @State private var term = 12
-    @State private var role = LoanRole.lender
+    @State private var role: LoanRole
     @State private var created: UUID?
+    init(initialRole: LoanRole = .lender) { _role = State(initialValue: initialRole) }
     private var terms: LoanTerms? {
         let locale = Locale(identifier: "ru_RU")
         let money = Decimal(string: amount.replacingOccurrences(of: ".", with: ","), locale: locale)
@@ -559,6 +591,7 @@ struct SettingsView: View {
     @State private var notificationStatus = "Проверка…"
     @State private var message = ""
     @State private var localLockUI = false
+    @State private var showHelp = false
     var body: some View {
         Form {
             Section { DemoBanner(); Text("Аккаунт пока не подключён").font(.headline); Text("Passkey и восстановление доступа будут подключены к существующему аккаунту после серверной интеграции.").font(.footnote).foregroundStyle(.secondary) }
@@ -579,8 +612,13 @@ struct SettingsView: View {
                 Text("Тест локальный. Серверные push и напоминания APNs ещё не подключены.").font(.footnote).foregroundStyle(.secondary)
             }
             if !message.isEmpty { Text(message).font(.footnote) }
-            Section("О приложении") { Text("Meloan помогает учитывать частные займы. Не выдаёт займы и не переводит деньги.") }
+            Section("О приложении") {
+                Button { showHelp = true } label: { Label("Как это работает", systemImage: "questionmark.circle") }
+                    .accessibilityIdentifier("profile-help")
+                Text("Meloan помогает учитывать частные займы. Не выдаёт займы и не переводит деньги.")
+            }
         }.scrollContentBackground(.hidden).background { BrandCanvas() }.navigationTitle("Профиль")
+         .sheet(isPresented: $showHelp) { NavigationStack { HowItWorksView() } }
          .task { localLockUI = store.localLock; await refresh() }
     }
     private func refresh() async {
