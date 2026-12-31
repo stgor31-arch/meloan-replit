@@ -1,3 +1,4 @@
+import { useStore } from "@/lib/store";
 import React, { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, FilePlus2, Loader2, Plus, WalletCards } from "lucide-react";
@@ -57,7 +58,7 @@ export default function MasterDashboard() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isLoading: authLoading, isAuthenticated } = useAuth();
-  useEffect(() => { if (!authLoading && !isAuthenticated) window.location.href = "/login"; }, [authLoading, isAuthenticated]);
+  useEffect(() => { if (!authLoading && !isAuthenticated) window.location.href = "/login"; if(isAuthenticated) useStore.getState().setCurrentUser("master"); }, [authLoading, isAuthenticated]);
   const { data: profile } = useQuery({ queryKey: ["/api/my-profile"], queryFn: getMyProfile, enabled: isAuthenticated });
   const { data, isLoading } = useQuery({ queryKey: ["/api/dashboard/lender"], queryFn: getLenderDashboard, enabled: isAuthenticated });
   const { data: planUsage } = useQuery({ queryKey: ["/api/account/plan-usage"], queryFn: getPlanUsage, enabled: isAuthenticated });

@@ -14,6 +14,7 @@ import MasterLoanDetails from "@/pages/master/loan-details";
 import MasterLoans from "@/pages/master/loans";
 import MasterDocuments from "@/pages/master/documents";
 import MasterSettings from "@/pages/master/settings";
+import MasterSecurity from "@/pages/master/security";
 import BorrowerLogin from "@/pages/borrower/login";
 import BorrowerDeviceSetup from "@/pages/borrower/device-setup";
 import { BorrowerAccessBoundary } from "@/components/borrower-access-boundary";
@@ -70,6 +71,7 @@ function Router() {
         <Route path="/master/loans" component={MasterLoans} />
         <Route path="/master/documents" component={MasterDocuments} />
         <Route path="/master/settings" component={MasterSettings} />
+        <Route path="/master/security" component={MasterSecurity} />
         <Route path="/master/plans" component={PlansPage} />
         
         {/* Borrower Routes */}

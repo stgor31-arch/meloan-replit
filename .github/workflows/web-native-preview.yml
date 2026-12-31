@@ -1,7 +1,7 @@
 name: Meloan isolated web preview checks
 on:
   push:
-    branches: [codex/web-native-auth-20261231]
+    branches: [codex/web-native-auth-20261231, codex/email-vk-auth-20261231]
   workflow_dispatch:
 permissions:
   contents: read

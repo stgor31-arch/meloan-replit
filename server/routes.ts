@@ -25,6 +25,9 @@ import {
 } from "./repositories/loan-command-repository";
 import { registerInvitationRoutes } from "./routes/invitations";
 import { registerBorrowerDeviceRoutes } from "./routes/borrower-devices";
+import { registerAccountAccessRoutes } from "./routes/account-access";
+import { accountAccessRepository } from "./repositories/account-access-repository";
+import { makeAccountEmailSender } from "./services/account-email-sender";
 import { borrowerDeviceRepository } from "./repositories/borrower-device-repository";
 import { invitationRepository } from "./repositories/invitation-repository";
 import {
@@ -118,6 +121,23 @@ export async function registerRoutes(
   app.use("/api", requireSameOriginForSessionMutation);
   registerAuthRoutes(app);
   registerOAuthProviderRoutes(app);
+  registerAccountAccessRoutes(app,{
+    repository:accountAccessRepository,
+    origin:new URL(process.env.PUBLIC_APP_URL||"http://localhost:5000").origin,
+    pepper:process.env.SESSION_SECRET!,
+    emailSender:makeAccountEmailSender(),
+    passkeysEnabled:process.env.ACCOUNT_PASSKEYS_ENABLED==="true",
+    requestLimiter:createDatabaseRateLimiter({limit:5,windowMs:15*60_000}),
+    rateLimiter:createDatabaseRateLimiter({limit:20,windowMs:15*60_000}),
+    getUserId:req=>req.isAuthenticated?.()?getUserId(req):null,
+    login:(req,userId,provider)=>new Promise<void>((resolve,reject)=>{
+      loginWithRegeneratedSession(req,{userId,authProvider:provider},error=>{
+        if(error)return reject(error);
+        (req.session as any).accountAuthAt=Date.now();
+        req.session.save(e=>e?reject(e):resolve());
+      });
+    }),
+  });
   registerPlanRoutes(app, {
     repository: {
       async recordInterest(userId, planCode) {

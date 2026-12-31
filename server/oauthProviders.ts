@@ -2,7 +2,8 @@ import crypto from "crypto";
 import type { Express } from "express";
 import { db } from "./db";
 import { users } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { isFreshAccountAuth, mayLinkVk, vkEndpoints } from "./domain/account-link";
 
 interface ProviderProfile {
   firstName: string | null;
@@ -33,10 +34,10 @@ async function upsertProviderUser(
     return { id: existing.id };
   }
 
-  let email: string | null = profile.email;
+  let email: string | null = profile.email?.trim().toLowerCase() || null;
   if (email) {
-    const [emailTaken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
-    if (emailTaken) email = null;
+    const [emailTaken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email})=${email}`);
+    if (emailTaken) throw new Error("Existing account must be linked explicitly");
   }
 
   const values: Record<string, any> = {
@@ -122,8 +123,8 @@ export function registerOAuthProviderRoutes(app: Express) {
 
   app.get("/api/auth/providers", (_req, res) => {
     res.json({
-      yandex: !!(process.env.YANDEX_CLIENT_ID && process.env.YANDEX_CLIENT_SECRET),
-      vk: !!process.env.VK_CLIENT_ID,
+      yandex: process.env.YANDEX_LOGIN_ENABLED!=="false" && !!(process.env.YANDEX_CLIENT_ID && process.env.YANDEX_CLIENT_SECRET),
+      vk: vkConfigured(),
     });
   });
 
@@ -131,7 +132,7 @@ export function registerOAuthProviderRoutes(app: Express) {
 
   app.get("/api/auth/yandex", (req: any, res) => {
     const clientId = process.env.YANDEX_CLIENT_ID;
-    if (!clientId || !process.env.YANDEX_CLIENT_SECRET) {
+    if (process.env.YANDEX_LOGIN_ENABLED==="false" || !clientId || !process.env.YANDEX_CLIENT_SECRET) {
       return res.redirect("/login?error=yandex_not_configured");
     }
     const state = randomString(16);
@@ -148,6 +149,7 @@ export function registerOAuthProviderRoutes(app: Express) {
 
   app.get("/api/auth/yandex/callback", async (req: any, res) => {
     try {
+      if(process.env.YANDEX_LOGIN_ENABLED==="false")return res.redirect("/login?error=yandex_not_configured");
       const { code, state, error } = req.query;
       if (error || !code) {
         return res.redirect("/login?error=yandex_denied");
@@ -216,114 +218,79 @@ export function registerOAuthProviderRoutes(app: Express) {
   });
 
   // ---------- VK ID (OAuth 2.1 + PKCE) ----------
-
-  app.get("/api/auth/vk", (req: any, res) => {
-    const clientId = process.env.VK_CLIENT_ID;
-    if (!clientId) {
-      return res.redirect("/login?error=vk_not_configured");
-    }
-    const state = randomString(16);
-    const codeVerifier = randomString(48);
-    const codeChallenge = crypto
-      .createHash("sha256")
-      .update(codeVerifier)
-      .digest("base64url");
-
-    req.session.vkState = state;
-    req.session.vkCodeVerifier = codeVerifier;
-
-    const redirectUri = getOAuthCallbackUrl(req, "vk");
-    const url = new URL("https://id.vk.com/authorize");
-    url.searchParams.set("response_type", "code");
-    url.searchParams.set("client_id", clientId);
-    url.searchParams.set("redirect_uri", redirectUri);
-    url.searchParams.set("state", state);
-    url.searchParams.set("code_challenge", codeChallenge);
-    url.searchParams.set("code_challenge_method", "S256");
-    url.searchParams.set("scope", "email");
-    res.redirect(url.href);
+  // VK is intentionally a linked sign-in method; initial account ownership is verified by e-mail.
+  function vkConfigured(){return process.env.VK_AUTH_ENABLED==="true"&&/^\d+$/.test(process.env.VK_CLIENT_ID||"");}
+  function currentUserId(req:any):string|null{return req.isAuthenticated?.()?(req.user?.userId||req.user?.claims?.sub||null):null;}
+  function saveSession(req:any):Promise<void>{return new Promise((ok,fail)=>req.session.save((e:any)=>e?fail(e):ok()));}
+  async function beginVk(req:any,linkUserId:string|null){
+    const state=randomString(16),codeVerifier=randomString(48);
+    const codeChallenge=crypto.createHash("sha256").update(codeVerifier).digest("base64url");
+    req.session.vkState=state;req.session.vkCodeVerifier=codeVerifier;req.session.vkLinkUserId=linkUserId;req.session.vkStartedAt=Date.now();
+    await saveSession(req);
+    const url=new URL(vkEndpoints.authorize);
+    for(const [key,value] of Object.entries({response_type:"code",client_id:process.env.VK_CLIENT_ID!,redirect_uri:getOAuthCallbackUrl(req,"vk"),state,code_challenge:codeChallenge,code_challenge_method:"S256"}))url.searchParams.set(key,value);
+    return url.href;
+  }
+  app.get("/api/auth/vk/link/status",async(req:any,res)=>{
+    const userId=currentUserId(req);
+    if(!userId)return res.status(401).json({message:"Unauthorized"});
+    try{const [account]=await db.select({vkId:users.vkId}).from(users).where(eq(users.id,userId));
+      res.json({configured:vkConfigured(),linked:!!account?.vkId,fresh:isFreshAccountAuth(req.session.accountAuthAt)});
+    }catch{res.status(503).json({message:"Unavailable"});}
   });
-
-  app.get("/api/auth/vk/callback", async (req: any, res) => {
-    try {
-      const { code, state, device_id, error } = req.query;
-      if (error || !code) {
-        return res.redirect("/login?error=vk_denied");
+  app.post("/api/auth/vk/link/start",async(req:any,res)=>{
+    const userId=currentUserId(req);
+    if(!vkConfigured())return res.status(404).json({message:"Unavailable"});
+    if(!userId||!isFreshAccountAuth(req.session.accountAuthAt))return res.status(403).json({message:"Fresh login required"});
+    try{res.json({url:await beginVk(req,userId)});}catch{res.status(503).json({message:"Unavailable"});}
+  });
+  app.get("/api/auth/vk",async(req:any,res)=>{
+    if(!vkConfigured())return res.redirect("/login?error=vk_not_configured");
+    if(currentUserId(req))return res.redirect("/master/settings");
+    try{res.redirect(await beginVk(req,null));}catch{res.redirect("/login?error=vk_failed");}
+  });
+  app.get("/api/auth/vk/callback",async(req:any,res)=>{
+    const linkUserId=typeof req.session.vkLinkUserId==="string"?req.session.vkLinkUserId:null;
+    const failure=(reason:string)=>res.redirect((linkUserId?"/master/security":"/login")+"?error="+reason);
+    try{
+      const {code,state,device_id,error}=req.query;
+      if(!vkConfigured()||error||typeof code!=="string"||typeof device_id!=="string"||!device_id)return failure("vk_denied");
+      if(typeof state!=="string"||state!==req.session.vkState||!isFreshAccountAuth(req.session.vkStartedAt))return failure("vk_state");
+      const codeVerifier=req.session.vkCodeVerifier;
+      delete req.session.vkState;delete req.session.vkCodeVerifier;delete req.session.vkLinkUserId;delete req.session.vkStartedAt;
+      await saveSession(req);
+      if(!codeVerifier)return failure("vk_state");
+      if(linkUserId&&(currentUserId(req)!==linkUserId||!isFreshAccountAuth(req.session.accountAuthAt)))return failure("vk_link_required");
+      const tokenRes=await fetch(vkEndpoints.token,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+        body:new URLSearchParams({grant_type:"authorization_code",code,code_verifier:codeVerifier,client_id:process.env.VK_CLIENT_ID!,device_id,redirect_uri:getOAuthCallbackUrl(req,"vk"),state}),signal:AbortSignal.timeout(12_000)});
+      if(!tokenRes.ok)return failure("vk_token");
+      const tokens=await tokenRes.json();
+      if(typeof tokens.access_token!=="string"||!tokens.access_token)return failure("vk_token");
+      const infoRes=await fetch(vkEndpoints.userInfo,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+        body:new URLSearchParams({access_token:tokens.access_token,client_id:process.env.VK_CLIENT_ID!}),signal:AbortSignal.timeout(12_000)});
+      if(!infoRes.ok)return failure("vk_profile");
+      const profile=(await infoRes.json()).user;
+      const vkId=String(profile?.user_id??"");
+      if(!/^\d+$/.test(vkId)||(tokens.user_id!=null&&String(tokens.user_id)!==vkId))return failure("vk_profile");
+      if(linkUserId){
+        const linked=await db.transaction(async tx=>{
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"vk-link:"+vkId}))`);
+          const [current]=await tx.select({id:users.id,vkId:users.vkId}).from(users).where(eq(users.id,linkUserId)).for("update");
+          const [owner]=await tx.select({id:users.id}).from(users).where(eq(users.vkId,vkId));
+          if(!current||!mayLinkVk(linkUserId,current.vkId,owner?.id,vkId))return false;
+          await tx.update(users).set({vkId,updatedAt:new Date()}).where(eq(users.id,linkUserId));
+          return true;
+        });
+        if(!linked)return failure("vk_already_linked");
+        return res.redirect("/master/security?vk=linked");
       }
-      if (!state || state !== req.session.vkState) {
-        return res.redirect("/login?error=vk_state");
-      }
-      const codeVerifier = req.session.vkCodeVerifier;
-      delete req.session.vkState;
-      delete req.session.vkCodeVerifier;
-      if (!codeVerifier) {
-        return res.redirect("/login?error=vk_state");
-      }
-
-      const redirectUri = getOAuthCallbackUrl(req, "vk");
-      const tokenRes = await fetch("https://id.vk.com/oauth2/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "authorization_code",
-          code: String(code),
-          code_verifier: codeVerifier,
-          client_id: process.env.VK_CLIENT_ID!,
-          device_id: String(device_id || ""),
-          redirect_uri: redirectUri,
-          state: String(state),
-        }),
+      const [account]=await db.select({id:users.id}).from(users).where(eq(users.vkId,vkId));
+      if(!account)return failure("vk_link_required");
+      loginWithRegeneratedSession(req,{userId:account.id,authProvider:"vk"},err=>{
+        if(err)return failure("session");
+        req.session.accountAuthAt=Date.now();
+        req.session.save((saveError:any)=>saveError?failure("session"):res.redirect("/master/dashboard"));
       });
-
-      if (!tokenRes.ok) {
-        console.error(`VK token exchange failed; status=${tokenRes.status}`);
-        return res.redirect("/login?error=vk_token");
-      }
-
-      const tokens = await tokenRes.json();
-      if (!tokens.access_token) {
-        console.error("VK token response missing access token");
-        return res.redirect("/login?error=vk_token");
-      }
-
-      const infoRes = await fetch("https://id.vk.com/oauth2/user_info", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          access_token: tokens.access_token,
-          client_id: process.env.VK_CLIENT_ID!,
-        }),
-      });
-
-      if (!infoRes.ok) {
-        console.error(`VK userinfo failed; status=${infoRes.status}`);
-        return res.redirect("/login?error=vk_profile");
-      }
-
-      const infoBody = await infoRes.json();
-      const vkUser = infoBody.user;
-      const vkUserId = vkUser?.user_id || tokens.user_id;
-      if (!vkUserId) {
-        return res.redirect("/login?error=vk_profile");
-      }
-
-      const user = await upsertProviderUser("vk", String(vkUserId), {
-        firstName: vkUser?.first_name || null,
-        lastName: vkUser?.last_name || null,
-        email: vkUser?.email || null,
-        profileImageUrl: vkUser?.avatar || null,
-      });
-
-      loginWithRegeneratedSession(req, { userId: user.id, authProvider: "vk" }, (err: any) => {
-        if (err) {
-          console.error("VK session creation failed");
-          return res.redirect("/login?error=session");
-        }
-        res.redirect("/master/dashboard");
-      });
-    } catch {
-      console.error("VK auth failed");
-      res.redirect("/login?error=vk_failed");
-    }
+    }catch{console.error("VK auth failed");failure("vk_failed");}
   });
 }

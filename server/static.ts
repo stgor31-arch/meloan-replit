@@ -8,9 +8,9 @@ import { renderPage, ROBOTS_TXT, SITEMAP_XML, LLMS_TXT } from "./public-seo";
 // ahead of this fallback; authenticated data routes are unchanged.
 const appRoutes = new Set([
   "/login", "/offline", "/master/dashboard", "/master/create-loan", "/master/profile",
-  "/master/loans", "/master/documents", "/master/settings", "/master/plans",
-  "/borrower/login", "/borrower/dashboard", "/borrower/overview", "/borrower/payments", "/borrower/documents",
-  "/notifications", "/notification-settings", "/legal/terms", "/legal/privacy",
+  "/master/loans", "/master/documents", "/master/settings", "/master/security", "/master/plans",
+  "/borrower/login", "/borrower/device/setup", "/borrower/dashboard", "/borrower/overview", "/borrower/payments", "/borrower/documents",
+  "/notifications", "/notification-settings", "/support", "/legal/terms", "/legal/privacy",
   "/legal/personal-data-consent", "/legal/electronic-interaction", "/legal/data-retention",
   "/legal/cookies", "/legal/support-policy", "/legal/service-role",
 ]);

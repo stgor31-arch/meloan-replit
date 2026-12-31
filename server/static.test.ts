@@ -35,7 +35,7 @@ describe("public SEO and SPA routes",()=>{
     await request(app).get("/sw.js").expect(200);
   });
   it("retains existing private navigation and suppresses indexing",async()=>{
-    for (const url of ["/login","/borrower/login","/master/dashboard","/master/loan/123","/invite/abc123","/legal/privacy","/legal/terms","/offline","/notification-settings"]){
+    for (const url of ["/login","/borrower/login","/borrower/device/setup","/master/security","/master/dashboard","/master/loan/123","/invite/abc123","/legal/privacy","/legal/terms","/offline","/notification-settings"]){
       const r=await request(app).get(url).expect(200).expect("X-Robots-Tag",/noindex/);
       expect(r.text).toContain('id="root"');
       expect(r.text).not.toContain("<main");
