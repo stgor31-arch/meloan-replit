@@ -1,0 +1,36 @@
+name: Meloan isolated web preview checks
+on:
+  push:
+    branches: [codex/web-native-auth-20261231]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: meloan_test
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: meloan_borrower_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meloan_test -d meloan_borrower_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://meloan_test:local_ci_only@127.0.0.1:5432/meloan_borrower_test
+      SESSION_SECRET: test-session-only-not-production
+      RUN_BORROWER_DB_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build

@@ -301,3 +301,29 @@ describe("invitation routes", () => {
     expect(response.body).toEqual({ message: "Invitation code required" });
   });
 });
+
+describe("device enrollment mode", () => {
+  it("does not grant access or return loan details before one-time code verification", async () => {
+    const row = { id:"invite", loanId:"loan", loanVersionId:"version", purpose:"loan_access", tokenHash:hashInvitationSecret("valid"),shortCodeHash:hashInvitationShortCode("749263","pepper"),expiresAt:new Date("2026-07-17T12:00Z"),revokedAt:null,viewedAt:null,createdAt:new Date("2026-07-16T12:00Z") } as StoredInvitation;
+    const repository = createRepository();
+    repository.rows.push(row);
+    const grant = vi.fn();
+    const promote = vi.fn();
+    const session: any = {};
+    const {app} = createTestApp(app => {
+      app.use((req:any,_res,next)=>{ req.session=session; next(); });
+      registerInvitationRoutes(app,{repository,requireAuth:(_req,_res,next)=>next(),getUserId:()=>"owner",verifyLoanOwner:async()=>true,shortCodePepper:"pepper",grantBorrowerAccess:grant,promoteBorrowerAccess:promote,now:()=>new Date("2026-07-16T12:00Z"),rememberedDevicesEnabled:true});
+    });
+    let r = await request(app).get("/api/invitations/valid").expect(200);
+    expect(r.body.requiresVerification).toBe(true);
+    expect(r.body).not.toHaveProperty("loan");
+    expect(grant).not.toHaveBeenCalled();
+    await request(app).post("/api/invitations/valid/verify").send({phone:"+79990000000",code:"000000"}).expect(404);
+    await request(app).post("/api/invitations/valid/verify").send({phone:"+79990000000",code:"749263"}).expect(200);
+    expect(session.borrowerEnrollment).toMatchObject({loanId:"loan",invitationId:"invite"});
+    r = await request(app).get("/api/invitations/valid").expect(200);
+    expect(r.body.loan.id).toBe("loan");
+    expect(grant).toHaveBeenCalled();
+    expect(promote).toHaveBeenCalled();
+  });
+});

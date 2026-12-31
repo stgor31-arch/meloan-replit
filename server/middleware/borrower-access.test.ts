@@ -94,3 +94,15 @@ describe("hasActiveBorrowerAccess", () => {
     ).resolves.toBe(true);
   });
 });
+
+describe("remembered device grants", () => {
+  const now = new Date("2026-12-31T10:00:00Z");
+  const repository = { findById: async () => undefined };
+  const make = (expiresAt: number) => ({ session: { borrowerAccess:[{ loanId:"loan-1", invitationId:"invite-1", kind:"loan", deviceId:"device-1", expiresAt }] } });
+  it("fails closed for missing, expired or revoked device checks", async () => {
+    await expect(hasActiveBorrowerAccess(make(now.getTime()+1000),"loan-1",repository,now)).resolves.toBe(false);
+    await expect(hasActiveBorrowerAccess(make(now.getTime()-1),"loan-1",{...repository,validateDeviceGrant:async()=>true},now)).resolves.toBe(false);
+    await expect(hasActiveBorrowerAccess(make(now.getTime()+1000),"loan-1",{...repository,validateDeviceGrant:async()=>false},now)).resolves.toBe(false);
+    await expect(hasActiveBorrowerAccess(make(now.getTime()+1000),"loan-1",{...repository,validateDeviceGrant:async(deviceId:string,loanId:string)=>deviceId==="device-1"&&loanId==="loan-1"},now)).resolves.toBe(true);
+  });
+});

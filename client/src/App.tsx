@@ -15,6 +15,9 @@ import MasterLoans from "@/pages/master/loans";
 import MasterDocuments from "@/pages/master/documents";
 import MasterSettings from "@/pages/master/settings";
 import BorrowerLogin from "@/pages/borrower/login";
+import BorrowerDeviceSetup from "@/pages/borrower/device-setup";
+import { BorrowerAccessBoundary } from "@/components/borrower-access-boundary";
+import { useStore } from "@/lib/store";
 import BorrowerInvite from "@/pages/borrower/invite";
 import BorrowerOverview from "@/pages/borrower/overview";
 import BorrowerPayments from "@/pages/borrower/payments";
@@ -38,6 +41,12 @@ import PlansPage from "@/pages/master/plans";
 import HowItWorksPage from "@/pages/how-it-works";
 import LoanChecklistPage from "@/pages/loan-checklist";
 import DemoLoanPage from "@/pages/demo-loan";
+
+function BorrowerOverviewProtected(){ return <BorrowerAccessBoundary><BorrowerOverview/></BorrowerAccessBoundary>; }
+function BorrowerPaymentsProtected(){ return <BorrowerAccessBoundary><BorrowerPayments/></BorrowerAccessBoundary>; }
+function BorrowerDocumentsProtected(){ return <BorrowerAccessBoundary><BorrowerDocuments/></BorrowerAccessBoundary>; }
+function NotificationsProtected(){ const role=useStore(s=>s.currentUserType); return role==="borrower"?<BorrowerAccessBoundary><NotificationsPage/></BorrowerAccessBoundary>:<NotificationsPage/>; }
+function NotificationSettingsProtected(){ const role=useStore(s=>s.currentUserType); return role==="borrower"?<BorrowerAccessBoundary><NotificationSettingsPage/></BorrowerAccessBoundary>:<NotificationSettingsPage/>; }
 
 function Router() {
   const [location] = useLocation();
@@ -65,14 +74,15 @@ function Router() {
         
         {/* Borrower Routes */}
         <Route path="/borrower/login" component={BorrowerLogin} />
+        <Route path="/borrower/device/setup" component={BorrowerDeviceSetup} />
         <Route path="/invite/:id" component={BorrowerInvite} />
-        <Route path="/borrower/dashboard" component={BorrowerOverview} />
-        <Route path="/borrower/overview" component={BorrowerOverview} />
-        <Route path="/borrower/payments" component={BorrowerPayments} />
-        <Route path="/borrower/documents" component={BorrowerDocuments} />
+        <Route path="/borrower/dashboard" component={BorrowerOverviewProtected} />
+        <Route path="/borrower/overview" component={BorrowerOverviewProtected} />
+        <Route path="/borrower/payments" component={BorrowerPaymentsProtected} />
+        <Route path="/borrower/documents" component={BorrowerDocumentsProtected} />
         <Route path="/support" component={SupportPage} />
-        <Route path="/notifications" component={NotificationsPage} />
-        <Route path="/notification-settings" component={NotificationSettingsPage} />
+        <Route path="/notifications" component={NotificationsProtected} />
+        <Route path="/notification-settings" component={NotificationSettingsProtected} />
         <Route path="/legal/terms" component={TermsPage} />
         <Route path="/legal/privacy" component={PrivacyPage} />
         <Route path="/legal/personal-data-consent" component={PersonalDataConsentPage} />

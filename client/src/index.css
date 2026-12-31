@@ -170,3 +170,60 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Meloan’s approved native visual language, translated to the web.
+   Glass is for controls and navigation, not financial data cards. */
+:root {
+  --primary: 203 95% 39%;
+  --primary-foreground: 0 0% 100%;
+  --background: 213 45% 97%;
+  --foreground: 210 52% 16%;
+  --card: 0 0% 100%;
+  --card-foreground: 210 52% 16%;
+  --border: 211 30% 88%;
+  --radius: 1.05rem;
+}
+.meloan-shell {
+  --meloan-paper: #f5f8fc;
+  --meloan-ink: #14293f;
+  --meloan-signature: #4c7ba6;
+  --meloan-glass: rgba(255,255,255,.82);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 42rem;
+  min-height: 100dvh;
+  background: linear-gradient(160deg, var(--meloan-paper), #f9fbfd 58%, #edf4fa);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color: var(--meloan-ink);
+}
+.meloan-shell h1, .meloan-shell h2, .meloan-shell h3,
+.meloan-shell .font-display { font-family: inherit; letter-spacing: -.025em; }
+.meloan-home { max-width: 34rem; }
+.meloan-brand-canvas { position: fixed; top: 0; bottom: 0; left: 50%; width: min(100vw, 42rem); transform: translateX(-50%); overflow: hidden; z-index: -1; pointer-events: none; user-select: none; color: var(--meloan-signature); }
+.meloan-home .meloan-brand-canvas { width: min(100vw, 34rem); }
+.meloan-signature { position: absolute; width: min(71vw, 22rem); height: auto; opacity: .31; }
+.meloan-signature-top { top: -3.1rem; right: -3.2rem; transform: rotate(9deg); mask-image: radial-gradient(ellipse at 86% 0%, #000 0%, #000a 38%, transparent 76%); }
+.meloan-signature-bottom { bottom: -4.7rem; left: -3rem; transform: rotate(-7deg); mask-image: radial-gradient(ellipse at 10% 100%, #000 0%, #000a 40%, transparent 76%); }
+.meloan-logo { border: 1px solid rgba(30,75,120,.08); }
+.meloan-welcome-header { padding-top: max(1.05rem, env(safe-area-inset-top)); }
+.meloan-hero { background: linear-gradient(145deg, #fff 10%, #f6faff 85%); color: var(--meloan-ink); border: 1px solid rgba(80,125,166,.14); box-shadow: 0 10px 38px rgba(38,76,108,.075); }
+.meloan-glass-header { background: var(--meloan-glass); backdrop-filter: blur(20px) saturate(145%); -webkit-backdrop-filter: blur(20px) saturate(145%); border-bottom: 1px solid rgba(153,177,200,.22); padding-top: max(1rem,env(safe-area-inset-top)); }
+.meloan-glass-nav, .meloan-role-dock { width: min(calc(100vw - 1.25rem), 40.75rem); bottom: max(.625rem, env(safe-area-inset-bottom)); border: 1px solid rgba(172,195,220,.45); border-radius: 2rem; background: var(--meloan-glass,rgba(255,255,255,.88)); box-shadow: 0 8px 36px rgba(29,63,103,.12), inset 0 1px 0 rgba(255,255,255,.88); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); }
+.meloan-role-dock { width: min(calc(100vw - 1.25rem),32.75rem); }
+.meloan-nav-active { background: linear-gradient(160deg, #e0efff, #f8fbff); box-shadow: inset 0 1px 0 #fff, 0 1px 5px #183d6210; }
+.meloan-content { padding-bottom: max(8rem,calc(env(safe-area-inset-bottom) + 6.5rem)); }
+.meloan-shell [type=button], .meloan-shell a { transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
+.meloan-shell [type=button]:active { transform: scale(.985); }
+@media (min-width: 768px) {
+  .meloan-shell { box-shadow: 0 8px 60px rgba(35,67,103,.11); }
+  .meloan-content { padding-inline: 1.75rem; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .meloan-brand-canvas { display: none; }
+  .meloan-glass-header, .meloan-glass-nav, .meloan-role-dock { backdrop-filter:none; -webkit-backdrop-filter:none; background:#fff; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meloan-shell [type=button], .meloan-shell a { transition:none; }
+  .meloan-shell [type=button]:active { transform:none; }
+}

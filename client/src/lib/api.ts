@@ -6,6 +6,7 @@ export interface LoanInvitation {
   token: string;
   shortCode: string;
   expiresAt: string;
+  rememberedDevicesEnabled?: boolean;
 }
 
 export async function getMyProfile() {

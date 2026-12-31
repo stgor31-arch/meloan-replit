@@ -34,7 +34,8 @@ describe("Welcome", () => {
     renderWithQueryClient(<Welcome />);
 
     const hero = screen.getByRole("region", { name: "О Meloan" });
-    expect(hero).toHaveClass("rounded-3xl", "bg-gradient-to-br");
+    expect(hero).toHaveClass("rounded-3xl", "meloan-hero");
+    expect(screen.getByTestId("meloan-brand-canvas")).toHaveAttribute("aria-hidden", "true");
     expect(
       within(hero).getByRole("heading", {
         name: "Учёт частного займа без таблиц и споров",

@@ -43,6 +43,7 @@ export function InvitationShareDialog({
     minute: "2-digit",
   });
   const shareText = "Приглашение в Meloan. Откройте ссылку, чтобы продолжить.";
+  const fullInvitation = `${shareText}\n${inviteUrl}\nКод: ${invitation.shortCode}\nВ первый раз подтвердите телефон и код, затем настройте быстрый вход.`;
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(shareText)}`;
 
   const copy = async (value: string, successTitle: string) => {
@@ -64,11 +65,12 @@ export function InvitationShareDialog({
         <DialogHeader>
           <DialogTitle>Приглашение готово</DialogTitle>
           <DialogDescription>
-            Передайте заёмщику ссылку или шестизначный код. Они действуют до {expiresAt}.
+            {invitation.rememberedDevicesEnabled ? "Передайте заёмщику ссылку вместе с шестизначным кодом для первой проверки." : "Передайте заёмщику ссылку или шестизначный код."} Они действуют до {expiresAt}.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
+          {invitation.rememberedDevicesEnabled && <Button className="w-full rounded-full" onClick={()=>void copy(fullInvitation,"Приглашение скопировано")}><Copy/>Скопировать приглашение</Button>}
           <section className="space-y-2 rounded-2xl bg-slate-50 p-4">
             <p className="text-xs font-semibold uppercase text-slate-500">Ссылка</p>
             <p className="break-all text-sm font-medium">{inviteUrl}</p>
@@ -97,12 +99,12 @@ export function InvitationShareDialog({
             </Button>
           </section>
 
-          <Button asChild className="w-full" variant="outline">
+          {invitation.rememberedDevicesEnabled ? <p className="text-center text-xs text-muted-foreground">Скопируйте полное приглашение и отправьте заёмщику лично, например в Telegram.</p> : <Button asChild className="w-full" variant="outline">
             <a href={telegramHref} target="_blank" rel="noopener noreferrer">
               <Send />
               Отправить в Telegram
             </a>
-          </Button>
+          </Button>}
         </div>
       </DialogContent>
     </Dialog>

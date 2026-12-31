@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { logout } from "@/lib/auth-session";
 import { useStore } from "@/lib/store";
+import { BrandCanvas } from "@/components/brand/brand-canvas";
 
 export default function Welcome() {
   const [, setLocation] = useLocation();
@@ -36,13 +37,14 @@ export default function Welcome() {
   };
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-white">
-      <header className="flex items-center justify-between px-5 py-3">
+    <div className="meloan-shell meloan-home mx-auto min-h-screen">
+      <BrandCanvas />
+      <header className="meloan-welcome-header flex items-center justify-between px-5 py-3">
         <div className="flex items-center gap-3">
           <img
             src="/logo-shield.png"
             alt="Meloan"
-            className="h-[54px] w-[54px]"
+            className="h-[54px] w-[54px] rounded-[17px] object-cover meloan-logo"
           />
           <div>
             <p className="text-[30px] font-bold leading-none tracking-tight text-primary">
@@ -67,24 +69,24 @@ export default function Welcome() {
       <main className="px-5 pb-52">
         <section
           aria-label="О Meloan"
-          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-indigo-700 to-violet-800 p-5 text-white shadow-lg shadow-indigo-950/15"
+          className="meloan-hero relative overflow-hidden rounded-3xl p-5"
         >
           <div
             aria-hidden="true"
-            className="absolute -right-5 -top-5 flex h-24 w-24 items-center justify-center rounded-full bg-white/10"
+            className="absolute -right-5 -top-5 flex h-24 w-24 items-center justify-center rounded-full bg-sky-100/60"
           >
-            <FileCheck2 className="h-10 w-10 text-white/70" />
+            <FileCheck2 className="h-10 w-10 text-primary/55" />
           </div>
-          <h1 className="relative max-w-[18rem] text-[1.35rem] font-bold leading-tight tracking-[-0.02em]">
+          <h1 className="relative max-w-[18rem] text-[1.6rem] font-bold leading-tight tracking-[-0.02em]">
             {HOME_HEADING}
           </h1>
-          <p className="relative mt-3 max-w-[20rem] text-sm leading-5 text-blue-50">
+          <p className="relative mt-3 max-w-[20rem] text-sm leading-5 text-slate-600">
             {HOME_INTRO}
           </p>
-          <p className="relative mt-2 max-w-[20rem] text-sm leading-5 text-blue-50">{HOME_PURPOSE}</p>
+          <p className="relative mt-2 max-w-[20rem] text-sm leading-5 text-slate-600">{HOME_PURPOSE}</p>
           <a
             href="/demo-loan"
-            className="relative mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 shadow-sm outline-none transition-transform active:translate-y-px focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-700"
+            className="relative mt-5 inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm outline-none transition-transform active:translate-y-px focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-700"
           >
             Посмотреть пример графика
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -117,7 +119,7 @@ export default function Welcome() {
 
       <section
         aria-label="Выберите роль"
-        className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md space-y-2 border-t border-slate-200 bg-white/95 px-5 pt-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur"
+        className="meloan-role-dock fixed inset-x-0 bottom-0 z-30 mx-auto space-y-2 px-5 pt-3"
         style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
       >
         <p className="text-center text-[11px] leading-4 text-slate-500">

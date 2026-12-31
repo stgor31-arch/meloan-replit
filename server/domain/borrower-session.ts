@@ -2,6 +2,8 @@ export interface BorrowerAccessGrant {
   loanId: string;
   invitationId: string;
   kind: "invitation" | "loan";
+  deviceId?: string;
+  expiresAt?: number;
 }
 
 interface BorrowerSessionRequest {

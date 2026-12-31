@@ -119,3 +119,12 @@ describe("InvitationShareDialog", () => {
     );
   });
 });
+
+it("copies the first-time link and code together when quick access is enabled",async()=>{
+ vi.mocked(copyText).mockResolvedValue();
+ render(<InvitationShareDialog invitation={{...invitation,rememberedDevicesEnabled:true}} loan={loan} open onOpenChange={vi.fn()}/>);
+ fireEvent.click(screen.getByRole("button",{name:"Скопировать приглашение"}));
+ await waitFor(()=>expect(copyText).toHaveBeenCalledWith(expect.stringContaining("Код: 482731")));
+ expect(vi.mocked(copyText).mock.lastCall?.[0]).toContain("/invite/deterministic-token");
+ expect(vi.mocked(copyText).mock.lastCall?.[0]).not.toContain("Иван Иванов");
+});

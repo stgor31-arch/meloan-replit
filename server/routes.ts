@@ -24,6 +24,8 @@ import {
   loanDraftRepository,
 } from "./repositories/loan-command-repository";
 import { registerInvitationRoutes } from "./routes/invitations";
+import { registerBorrowerDeviceRoutes } from "./routes/borrower-devices";
+import { borrowerDeviceRepository } from "./repositories/borrower-device-repository";
 import { invitationRepository } from "./repositories/invitation-repository";
 import {
   grantBorrowerAccess,
@@ -112,6 +114,7 @@ export async function registerRoutes(
   };
 
   await setupAuth(app);
+  app.use("/api", (_req,res,next)=>{res.setHeader("Cache-Control","no-store, private");next();});
   app.use("/api", requireSameOriginForSessionMutation);
   registerAuthRoutes(app);
   registerOAuthProviderRoutes(app);
@@ -183,7 +186,23 @@ export async function registerRoutes(
       return profile?.userId === userId;
     },
   });
+  const rememberedDevicesEnabled = process.env.BORROWER_DEVICE_AUTH_ENABLED === "true";
+  const borrowerOrigin = process.env.PUBLIC_APP_URL || "http://localhost:5000";
+  if (rememberedDevicesEnabled && process.env.NODE_ENV === "production" && borrowerOrigin !== "https://meloan.ru") throw new Error("Explicit HTTPS origin required for borrower devices");
+  registerBorrowerDeviceRoutes(app, {
+    enabled: rememberedDevicesEnabled,
+    repository: borrowerDeviceRepository,
+    origin: new URL(borrowerOrigin).origin,
+    secureCookies: process.env.NODE_ENV === "production" || new URL(borrowerOrigin).protocol === "https:",
+    pepper: process.env.SESSION_SECRET!,
+    rateLimiter: createDatabaseRateLimiter({limit: 20,windowMs:15*60_000}),
+    validateLoan:async loanId => {
+      const loan=await storage.getLoan(loanId);
+      return !!loan && ["terms_confirmed","awaiting_disbursement","awaiting_receipt_confirmation","active","overdue","closed"].includes(loan.status);
+    },
+  });
   registerInvitationRoutes(app, {
+    rememberedDevicesEnabled,
     repository: invitationRepository,
     requireAuth: isAuthenticated,
     getUserId,

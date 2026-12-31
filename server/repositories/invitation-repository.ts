@@ -9,6 +9,7 @@ import {
 import { db } from "../db";
 import { storage } from "../storage";
 import { getInvitationPurposeForStatus } from "../domain/invitations";
+import { borrowerDeviceRepository } from "./borrower-device-repository";
 import type {
   InvitationRepository,
   StoredInvitation,
@@ -31,6 +32,7 @@ export function createInvitationRepository({
   now = () => new Date(),
 }: InvitationRepositoryDependencies): InvitationRepository {
   return {
+    validateDeviceGrant: (deviceId,loanId,now) => borrowerDeviceRepository.validateDeviceGrant(deviceId,loanId,now),
     async create(input) {
       return database.transaction(async (tx) => {
         const [loan] = await tx
